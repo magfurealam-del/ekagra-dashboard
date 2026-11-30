@@ -37,10 +37,34 @@ export async function POST(request: Request, context: Context) {
     if (!pipeline || (pipeline.pending === 0 && pipeline.failed === 0 && pipeline.published)) {
       return jsonError('There is no pending MIS work to force-sync.', 409)
     }
-    // This action only wakes the existing idempotent worker. It does not reset
-    // attempts, rewrite source rows, or bypass per-invoice retry safeguards.
+    // 22P02 failures from the previous source-identifier mapping are safe to
+    // replay after that mapping fix. Keep each reset in a separate bounded
+    // transaction; never requeue unrelated terminal errors automatically.
+    const errorCodes = Array.isArray(pipeline.errorCodes) ? pipeline.errorCodes : []
+    let requeued = 0
+    let retryLimitReached = false
+    if (Number(pipeline.failed ?? 0) > 0 && errorCodes.includes('22P02')) {
+      for (let chunk = 0; chunk < 25; chunk += 1) {
+        const { data, error } = await access.admin.rpc('retry_mis_gateway_error_chunk', {
+          p_actor_id: access.actorId,
+          p_upload_id: access.uploadId,
+          p_error_code: '22P02',
+          p_chunk_size: 100,
+        })
+        if (error) return jsonError('The failed invoice chunk could not be requeued.', 503)
+        const count = Number(data?.requeued ?? 0)
+        requeued += count
+        if (count < 100) break
+        retryLimitReached = chunk === 24
+      }
+    }
+
+    // Wake the existing idempotent worker after the bounded requeue calls.
     after(async () => { await kickDrain(true) })
-    return NextResponse.json({ accepted: true, message: 'Force sync requested.' }, { status: 202 })
+    const message = requeued > 0
+      ? `Force sync requested. Requeued ${requeued.toLocaleString()} known 22P02 failures in chunks of up to 100${retryLimitReached ? '; run Force sync again for remaining failures' : ''}.`
+      : 'Force sync requested for the queued MIS work.'
+    return NextResponse.json({ accepted: true, requeued, retryLimitReached, chunkSize: 100, message }, { status: 202 })
   }
   if (action === 'retry') {
     // Keep every retry update bounded. A request can requeue at most 2,500 jobs
