@@ -27,6 +27,8 @@ The scheduled drain and Force sync use the same worker. It takes one database le
 
 A failed check or interrupted chunk leaves a durable hold. Review the reason in the `mis-drain` runtime logs and confirm database and call center health before using Force sync to acknowledge the hold. The acknowledgement rechecks any previously recorded invoice results. An invoice queue can finish while downstream publication is still pending. The invoice worker stops at that boundary so it does not invoke the legacy finance publication across the full database.
 
+An explicitly selected batch can continue outside the regular Dhaka window through the existing production cron. A running interactive chunk can finish and validate before the next interactive lease is declined. The scheduler then uses the same health checks and invoice lease for the selected batch. It clears the selection after the last successful validation and records a hold if the queue contains pending work from another batch.
+
 ## Rollback and recovery
 
 Keep immutable CSV receipts, rows, page observations, source versions, and reconciliation history. Retry interrupted work through its stored lease/cursor; do not reset completed invoice jobs merely to refresh marketing. Correct source evidence and request reconciliation to retract stale attribution.

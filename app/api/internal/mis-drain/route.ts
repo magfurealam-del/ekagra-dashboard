@@ -1,22 +1,17 @@
 import { NextResponse } from 'next/server'
 import { waitUntil } from '@vercel/functions'
-import { ingestionEnabled, runMisGateway } from '@/lib/server/mis-gateway-worker'
+import { ingestionEnabled, misDrainUrl, runMisGateway } from '@/lib/server/mis-gateway-worker'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
 
 const CONTINUATION_PAUSE_MS = 15_000
 
-function deploymentBase() {
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
-  return 'http://localhost:3000'
-}
-
 async function scheduleContinuation(forceDaytime: boolean) {
   try {
     const jitterMs = Math.floor(Math.random() * 10_000)
     await new Promise((resolve) => setTimeout(resolve, CONTINUATION_PAUSE_MS + jitterMs))
-    const response = await fetch(`${deploymentBase()}/api/internal/mis-drain`, {
+    const response = await fetch(misDrainUrl(), {
       method: 'POST',
       headers: {
         'x-mis-drain-token': process.env.MIS_DRAIN_TOKEN ?? '',

@@ -29,9 +29,14 @@ export function ingestionEnabled() {
   return process.env.MIS_INGESTION_ENABLED === 'true'
 }
 
+export function misDrainUrl() {
+  const productionHost = process.env.VERCEL_ENV === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : undefined
+  const host = productionHost || process.env.VERCEL_URL
+  return new URL('/api/internal/mis-drain', host ? `https://${host}` : 'http://localhost:3000')
+}
+
 export async function kickDrain(forceDaytime = false) {
-  const base = process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000'
-  await fetch(`${base}/api/internal/mis-drain`, {
+  await fetch(misDrainUrl(), {
     method: 'POST',
     headers: {
       'x-mis-drain-token': process.env.MIS_DRAIN_TOKEN ?? '',
