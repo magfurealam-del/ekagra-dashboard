@@ -12,15 +12,22 @@ export function isOvernightInDhaka(now = new Date()) {
 }
 export async function drainMisQueue(
   tick: () => Promise<TickResult>,
-  options: { budgetMs?: number; maxTicks?: number; now?: () => number } = {},
+  options: { budgetMs?: number; maxTicks?: number; tickIntervalMs?: number; now?: () => number } = {},
 ) {
   const now = options.now ?? Date.now
   const start = now()
   const budget = options.budgetMs ?? 240_000
   const maxTicks = options.maxTicks ?? 1000
+  const tickIntervalMs = Math.min(5_000, Math.max(0, options.tickIntervalMs ?? 0))
   let ticks = 0
   let last: TickResult = { status: 'budget_exhausted' }
   while (ticks < maxTicks && now() - start < budget - 125_000) {
+    if (ticks > 0 && tickIntervalMs > 0) {
+      const remainingMs = budget - 125_000 - (now() - start)
+      if (remainingMs <= tickIntervalMs) break
+      await new Promise((resolve) => setTimeout(resolve, tickIntervalMs))
+    }
+    if (now() - start >= budget - 125_000) break
     last = await tick()
     ticks += 1
     if (!CONTINUE_STATUSES.has(last.status)) break

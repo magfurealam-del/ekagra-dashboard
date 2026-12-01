@@ -1,17 +1,49 @@
 import { NextResponse } from 'next/server'
 import { waitUntil } from '@vercel/functions'
-import { ingestionEnabled, runMisGateway } from '@/lib/server/mis-gateway-worker'
+import { ingestionEnabled, MisGatewayRpcError, runMisGateway } from '@/lib/server/mis-gateway-worker'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
 
-// A retry has been recorded with a future next_attempt_at. Chain the drain so
-// that this one deferred invoice does not leave the rest of the batch queued.
+// Per-invoice retries already have database backoff. Successful chunks also
+// pause before continuing so MIS imports do not monopolize Postgres.
 const ADVANCING = new Set(['completed', 'superseded', 'advanced', 'retry', 'failed'])
+const CONTINUATION_PAUSE_MS = 15_000
+const RETRY_PAUSE_MS = 60_000
 
 function deploymentBase() {
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
   return 'http://localhost:3000'
+}
+
+function databaseUnavailable(route: 'cron' | 'post', error: unknown) {
+  const details = error instanceof MisGatewayRpcError
+    ? { code: error.code, upstreamStatus: error.status }
+    : { code: 'worker_error', upstreamStatus: null }
+  console.error(`[mis-drain] ${route} paused after Supabase RPC failure`, details)
+  return NextResponse.json(
+    { status: 'deferred', reason: 'database_unavailable' },
+    { status: 503, headers: { 'Retry-After': '600', 'Cache-Control': 'no-store' } },
+  )
+}
+
+function scheduleContinuation(forceDaytime: boolean, pauseMs = CONTINUATION_PAUSE_MS) {
+  waitUntil((async () => {
+    const jitterMs = Math.floor(Math.random() * 10_000)
+    await new Promise((resolve) => setTimeout(resolve, pauseMs + jitterMs))
+    const response = await fetch(`${deploymentBase()}/api/internal/mis-drain`, {
+      method: 'POST',
+      headers: {
+        'x-mis-drain-token': process.env.MIS_DRAIN_TOKEN ?? '',
+        ...(forceDaytime ? { 'x-mis-force-daytime': 'true' } : {}),
+      },
+    })
+    if (!response.ok) {
+      console.error('[mis-drain] continuation deferred', { status: response.status })
+    }
+  })().catch(() => {
+    console.error('[mis-drain] continuation request failed')
+  }))
 }
 
 export async function POST(request: Request) {
@@ -21,23 +53,18 @@ export async function POST(request: Request) {
   }
 
   const forceDaytime = request.headers.get('x-mis-force-daytime') === 'true'
-  const result = await runMisGateway(forceDaytime)
-
-  // If budget ran out with work remaining, chain the next invocation.
-  // waitUntil keeps the runtime alive until the fetch resolves so the
-  // request actually goes out before this function is frozen.
-  if (ADVANCING.has(result.last?.status ?? '')) {
-    waitUntil(
-      fetch(`${deploymentBase()}/api/internal/mis-drain`, {
-        method: 'POST',
-        headers: {
-          'x-mis-drain-token': process.env.MIS_DRAIN_TOKEN ?? '',
-          ...(forceDaytime ? { 'x-mis-force-daytime': 'true' } : {}),
-        },
-      }).catch(() => {})
-    )
+  let result
+  try {
+    result = await runMisGateway(forceDaytime)
+  } catch (error) {
+    // Do not self-chain after an upstream failure. The scheduled invocation
+    // will try again after the ten-minute circuit-breaker window.
+    return databaseUnavailable('post', error)
   }
 
+  if (ADVANCING.has(result.last?.status ?? '')) {
+    scheduleContinuation(forceDaytime, result.last?.status === 'retry' ? RETRY_PAUSE_MS : CONTINUATION_PAUSE_MS)
+  }
   return NextResponse.json({ ticks: result.ticks, elapsedMs: result.elapsedMs, last: result.last })
 }
 
@@ -48,16 +75,14 @@ export async function GET(request: Request) {
   }
   if (!ingestionEnabled()) return NextResponse.json({ status: 'skip' })
 
-  const result = await runMisGateway()
+  let result
+  try {
+    result = await runMisGateway()
+  } catch (error) {
+    return databaseUnavailable('cron', error)
+  }
   if (ADVANCING.has(result.last?.status ?? '')) {
-    waitUntil(
-      fetch(`${deploymentBase()}/api/internal/mis-drain`, {
-        method: 'POST',
-        headers: { 'x-mis-drain-token': process.env.MIS_DRAIN_TOKEN ?? '' },
-      }).catch((error) => {
-        console.error('[mis-drain] cron continuation failed', error)
-      })
-    )
+    scheduleContinuation(false, result.last?.status === 'retry' ? RETRY_PAUSE_MS : CONTINUATION_PAUSE_MS)
   }
   return NextResponse.json({ ticks: result.ticks, elapsedMs: result.elapsedMs, last: result.last })
 }
