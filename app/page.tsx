@@ -4,7 +4,6 @@ export const dynamic = 'force-dynamic'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useBookingDoctors, useDoctorBooking, slotLabel } from '@/hooks/useDoctorBooking'
-import { withRetry } from '@/lib/withTimeout'
 import { normalizeBdPhone } from '@/lib/phone'
 import SearchableSelect from '@/components/SearchableSelect'
 import DoctorDatePicker from '@/components/DoctorDatePicker'
@@ -58,6 +57,27 @@ const CALL_STATUS_DEFAULTS: Record<string, string> = {
   wrong_number: 'ভুল নম্বর',
   not_interested: 'আগ্রহী নন',
   general_inquiry: 'সাধারণ জিজ্ঞাসা',
+}
+
+async function awaitRpcWithDeadline<T>(
+  makeRequest: (signal: AbortSignal) => PromiseLike<T>,
+  timeoutMs: number,
+  timeoutMessage: string,
+): Promise<T> {
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new Error(timeoutMessage))
+    }, timeoutMs)
+  })
+
+  try {
+    return await Promise.race([Promise.resolve(makeRequest(controller.signal)), timeout])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
 }
 
 function formatDateDMY(iso: string): string {
@@ -278,70 +298,97 @@ export default function LeadIntakePage() {
     const err = validate(effectiveOutcome)
     if (err) { savingRef.current = false; showToast(err); return }
 
-    // Warn before creating a second lead for the same phone number within
-    // 30 minutes — catches accidental double-submits (e.g. resubmitting
-    // because a field was missed) without blocking a genuine second call.
-    const { data: dup } = await supabase.rpc('check_recent_duplicate_lead', { p_phone: form.phone, p_minutes: 30 })
-    if (dup) {
-      const minutesAgo = Math.max(1, Math.round((Date.now() - new Date(dup.created_at).getTime()) / 60000))
-      const proceed = window.confirm(
-        `${dup.lead_name || 'A lead'} for this phone number was already saved ${minutesAgo} minute${minutesAgo === 1 ? '' : 's'} ago by ${dup.agent_name || 'someone'}.\n\nSave this as a new, separate lead anyway?`
-      )
-      if (!proceed) { savingRef.current = false; return }
-    }
-
     setSaving(true)
-    const autoPriority = defaultPriority(form.lead_bucket, form.urgency, effectiveOutcome)
+    let phase: 'duplicate check' | 'lead save' = 'duplicate check'
+    try {
+      // Warn before creating a second lead for the same phone number within
+      // 30 minutes. Both requests have a deadline so a slow API cannot leave
+      // the form in a permanent saving state.
+      const { data: dup, error: duplicateError } = await awaitRpcWithDeadline(
+        (signal) => supabase.rpc('check_recent_duplicate_lead', { p_phone: form.phone, p_minutes: 30 }).abortSignal(signal),
+        8_000,
+        'Duplicate check timed out',
+      )
+      if (duplicateError) throw duplicateError
+      if (dup) {
+        const minutesAgo = Math.max(1, Math.round((Date.now() - new Date(dup.created_at).getTime()) / 60000))
+        const proceed = window.confirm(
+          `${dup.lead_name || 'A lead'} for this phone number was already saved ${minutesAgo} minute${minutesAgo === 1 ? '' : 's'} ago by ${dup.agent_name || 'someone'}.\n\nSave this as a new, separate lead anyway?`
+        )
+        if (!proceed) return
+      }
 
-    const { data, error } = await supabase.rpc('save_lead_intake', {
-      payload: {
-        patient_name: form.patient_name,
-        phone: form.phone,
-        gender: form.gender,
-        location: form.location,
-        new_old_status: form.new_old_status,
-        call_direction: form.call_direction,
-        source_channel: form.source_channel,
-        meta_ad_id: form.meta_ad_id,
-        referral_name: form.referral_name,
-        agent_name: form.agent_name,
-        lead_bucket: form.lead_bucket,
-        main_concern: form.main_concern,
-        urgency: form.urgency,
-        diabetes_status: form.diabetes_status,
-        notes: form.notes,
-        intake_outcome: effectiveOutcome,
-        no_appointment_reasons: effectiveOutcome === 'no_appointment_yet' ? form.no_appointment_reasons : [],
-        doctor: form.doctor,
-        service_type: form.service_type,
-        branch: form.branch,
-        appointment_date: form.appointment_date || null,
-        appointment_time: form.appointment_time || null,
-        screening_package_price: form.service_type === 'Screening' ? form.screening_package_price || null : null,
-        screening_package_type: form.service_type === 'Screening' ? form.screening_package_type || null : null,
-        follow_up_due_at: null,
-        follow_up_priority: autoPriority,
-        internal_note: form.internal_note,
-      },
-    })
-    setSaving(false)
-    savingRef.current = false
-    if (error) { showToast('Save failed — please try again or contact admin.'); console.error('[save-lead]', error); return }
+      phase = 'lead save'
+      const autoPriority = defaultPriority(form.lead_bucket, form.urgency, effectiveOutcome)
+      const { error } = await awaitRpcWithDeadline(
+        (signal) => supabase.rpc('save_lead_intake', {
+          payload: {
+            patient_name: form.patient_name,
+            phone: form.phone,
+            gender: form.gender,
+            location: form.location,
+            new_old_status: form.new_old_status,
+            call_direction: form.call_direction,
+            source_channel: form.source_channel,
+            meta_ad_id: form.meta_ad_id,
+            referral_name: form.referral_name,
+            agent_name: form.agent_name,
+            lead_bucket: form.lead_bucket,
+            main_concern: form.main_concern,
+            urgency: form.urgency,
+            diabetes_status: form.diabetes_status,
+            notes: form.notes,
+            intake_outcome: effectiveOutcome,
+            no_appointment_reasons: effectiveOutcome === 'no_appointment_yet' ? form.no_appointment_reasons : [],
+            doctor: form.doctor,
+            service_type: form.service_type,
+            branch: form.branch,
+            appointment_date: form.appointment_date || null,
+            appointment_time: form.appointment_time || null,
+            screening_package_price: form.service_type === 'Screening' ? form.screening_package_price || null : null,
+            screening_package_type: form.service_type === 'Screening' ? form.screening_package_type || null : null,
+            follow_up_due_at: null,
+            follow_up_priority: autoPriority,
+            internal_note: form.internal_note,
+          },
+        }).abortSignal(signal),
+        20_000,
+        'Lead save timed out',
+      )
+      if (error) throw error
 
-    if (effectiveOutcome === 'appointment_booked') showToast('Lead saved and appointment booked.')
-    else if (FOLLOWUP_QUEUE_OUTCOMES.includes(effectiveOutcome) || CALLBACK_OUTCOMES.includes(effectiveOutcome)) showToast('Lead saved and added to follow-up queue.')
-    else showToast('Lead saved.')
+      if (effectiveOutcome === 'appointment_booked') showToast('Lead saved and appointment booked.')
+      else if (FOLLOWUP_QUEUE_OUTCOMES.includes(effectiveOutcome) || CALLBACK_OUTCOMES.includes(effectiveOutcome)) showToast('Lead saved and added to follow-up queue.')
+      else showToast('Lead saved.')
 
-    const keepAgent = form.agent_name
-    setForm({ ...blankForm, agent_name: keepAgent })
-    setPhone('')
-    setPatientIdQuery('')
-    setNameQuery('')
-    setPatientCard(null)
-    setOutboundQueueWarning(false)
-    setMatches([])
-    setLookupState('idle')
-    setCopyLabel('Copy Message')
+      const keepAgent = form.agent_name
+      setForm({ ...blankForm, agent_name: keepAgent })
+      setPhone('')
+      setPatientIdQuery('')
+      setNameQuery('')
+      setPatientCard(null)
+      setOutboundQueueWarning(false)
+      setMatches([])
+      setLookupState('idle')
+      setCopyLabel('Copy Message')
+    } catch (saveError: unknown) {
+      console.error('[save-lead]', saveError)
+      const errorRecord = typeof saveError === 'object' && saveError !== null
+        ? saveError as { message?: unknown; status?: unknown }
+        : {}
+      const message = String(errorRecord.message || '')
+      const timedOut = /timed out|timeout|abort/i.test(message) || Number(errorRecord.status) >= 500
+      if (phase === 'lead save' && timedOut) {
+        showToast('No confirmation from the server. The lead may have saved; check the call log before retrying.')
+      } else if (phase === 'duplicate check' && timedOut) {
+        showToast('Could not verify recent duplicates. Nothing was submitted; retry when the connection is stable.')
+      } else {
+        showToast('Save failed — please check the connection and try again.')
+      }
+    } finally {
+      setSaving(false)
+      savingRef.current = false
+    }
   }
 
   return (
