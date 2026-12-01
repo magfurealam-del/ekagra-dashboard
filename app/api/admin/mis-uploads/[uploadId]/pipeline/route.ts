@@ -37,6 +37,9 @@ export async function POST(request: Request, context: Context) {
     if (!pipeline || (pipeline.pending === 0 && pipeline.failed === 0 && pipeline.published)) {
       return jsonError('There is no pending MIS work to force-sync.', 409)
     }
+    if (pipeline.pending === 0 && pipeline.failed === 0) {
+      return jsonError('The invoices are processed. Finance publication is a separate step.', 409)
+    }
     // 22P02 failures from the previous source-identifier mapping are safe to
     // replay after that mapping fix. Keep each reset in a separate bounded
     // transaction; never requeue unrelated terminal errors automatically.
@@ -59,7 +62,12 @@ export async function POST(request: Request, context: Context) {
       }
     }
 
-    // Wake the existing idempotent worker after the bounded requeue calls.
+    const { data: acknowledged, error: holdError } = await access.admin.rpc('acknowledge_mis_worker_hold', {
+      p_actor_id: access.actorId,
+    })
+    if (holdError) return jsonError('The worker hold could not be checked.', 503)
+    if (!acknowledged) return jsonError('The worker is active or a previous invoice chunk still needs validation.', 409)
+
     after(async () => { await kickDrain(true) })
     const message = requeued > 0
       ? `Force sync requested. Requeued ${requeued.toLocaleString()} known 22P02 failures in chunks of up to 100${retryLimitReached ? '; run Force sync again for remaining failures' : ''}.`

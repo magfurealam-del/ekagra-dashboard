@@ -1,36 +1,21 @@
 import { NextResponse } from 'next/server'
 import { waitUntil } from '@vercel/functions'
-import { ingestionEnabled, MisGatewayRpcError, runMisGateway } from '@/lib/server/mis-gateway-worker'
+import { ingestionEnabled, runMisGateway } from '@/lib/server/mis-gateway-worker'
 
 export const runtime = 'nodejs'
 export const maxDuration = 300
 
-// Per-invoice retries already have database backoff. Successful chunks also
-// pause before continuing so MIS imports do not monopolize Postgres.
-const ADVANCING = new Set(['completed', 'superseded', 'advanced', 'retry', 'failed'])
 const CONTINUATION_PAUSE_MS = 15_000
-const RETRY_PAUSE_MS = 60_000
 
 function deploymentBase() {
   if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
   return 'http://localhost:3000'
 }
 
-function databaseUnavailable(route: 'cron' | 'post', error: unknown) {
-  const details = error instanceof MisGatewayRpcError
-    ? { code: error.code, upstreamStatus: error.status }
-    : { code: 'worker_error', upstreamStatus: null }
-  console.error(`[mis-drain] ${route} paused after Supabase RPC failure`, details)
-  return NextResponse.json(
-    { status: 'deferred', reason: 'database_unavailable' },
-    { status: 503, headers: { 'Retry-After': '600', 'Cache-Control': 'no-store' } },
-  )
-}
-
-function scheduleContinuation(forceDaytime: boolean, pauseMs = CONTINUATION_PAUSE_MS) {
-  waitUntil((async () => {
+async function scheduleContinuation(forceDaytime: boolean) {
+  try {
     const jitterMs = Math.floor(Math.random() * 10_000)
-    await new Promise((resolve) => setTimeout(resolve, pauseMs + jitterMs))
+    await new Promise((resolve) => setTimeout(resolve, CONTINUATION_PAUSE_MS + jitterMs))
     const response = await fetch(`${deploymentBase()}/api/internal/mis-drain`, {
       method: 'POST',
       headers: {
@@ -41,9 +26,29 @@ function scheduleContinuation(forceDaytime: boolean, pauseMs = CONTINUATION_PAUS
     if (!response.ok) {
       console.error('[mis-drain] continuation deferred', { status: response.status })
     }
-  })().catch(() => {
+  } catch {
     console.error('[mis-drain] continuation request failed')
-  }))
+  }
+}
+
+function startDrain(forceDaytime: boolean) {
+  // Return promptly so the previous invocation can hand off without waiting
+  // for another whole chunk within its own execution budget.
+  waitUntil((async () => {
+    try {
+      const result = await runMisGateway(forceDaytime)
+      if (result.status === 'paused' || result.status === 'invalid_lease') {
+        console.error('[mis-drain] paused', { reason: result.reason ?? result.status, verified: result.verified })
+      } else if (result.verified) {
+        console.info('[mis-drain] validated', { invoices: result.verified })
+      }
+      if (result.continue) await scheduleContinuation(forceDaytime)
+    } catch {
+      // An interrupted lease pauses the scheduled worker when it expires.
+      console.error('[mis-drain] chunk interrupted')
+    }
+  })())
+  return NextResponse.json({ status: 'accepted' }, { status: 202, headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function POST(request: Request) {
@@ -52,20 +57,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ status: 'skip' })
   }
 
-  const forceDaytime = request.headers.get('x-mis-force-daytime') === 'true'
-  let result
-  try {
-    result = await runMisGateway(forceDaytime)
-  } catch (error) {
-    // Do not self-chain after an upstream failure. The scheduled invocation
-    // will try again after the ten-minute circuit-breaker window.
-    return databaseUnavailable('post', error)
-  }
-
-  if (ADVANCING.has(result.last?.status ?? '')) {
-    scheduleContinuation(forceDaytime, result.last?.status === 'retry' ? RETRY_PAUSE_MS : CONTINUATION_PAUSE_MS)
-  }
-  return NextResponse.json({ ticks: result.ticks, elapsedMs: result.elapsedMs, last: result.last })
+  return startDrain(request.headers.get('x-mis-force-daytime') === 'true')
 }
 
 export async function GET(request: Request) {
@@ -75,14 +67,5 @@ export async function GET(request: Request) {
   }
   if (!ingestionEnabled()) return NextResponse.json({ status: 'skip' })
 
-  let result
-  try {
-    result = await runMisGateway()
-  } catch (error) {
-    return databaseUnavailable('cron', error)
-  }
-  if (ADVANCING.has(result.last?.status ?? '')) {
-    scheduleContinuation(false, result.last?.status === 'retry' ? RETRY_PAUSE_MS : CONTINUATION_PAUSE_MS)
-  }
-  return NextResponse.json({ ticks: result.ticks, elapsedMs: result.elapsedMs, last: result.last })
+  return startDrain(false)
 }

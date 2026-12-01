@@ -21,6 +21,12 @@ The source revision covers CRM leads, calls, lead attribution, referrals, review
 
 Spend uses native currency. USD and BDT remain separate; no conversion rate or missing campaign cost is invented. The initial external backfill resumes after the existing spend cache's last stored date, then refreshes the previous seven completed days once daily. Legacy history before that boundary is preserved and requires a separately scoped audit if incomplete. Configured accounts must belong to this business; expanding to additional accounts requires checking the legacy baseline and account-specific coverage.
 
+## Invoice worker limits
+
+The scheduled drain and Force sync use the same worker. It takes one database lease, processes up to 10 invoice jobs, and waits at least three seconds between invoice transactions. Before and after a chunk it checks Auth, the outbound call queue, and fresh CPU counters. The worker pauses at 70% CPU processing or 25% disk wait, or when a health check cannot complete. Before releasing the lease it verifies invoice completion, source row counts, reconciliation, and the MIS billing link for the jobs it processed.
+
+A failed check or interrupted chunk leaves a durable hold. Review the reason in the `mis-drain` runtime logs and confirm database and call center health before using Force sync to acknowledge the hold. The acknowledgement rechecks any previously recorded invoice results. An invoice queue can finish while downstream publication is still pending. The invoice worker stops at that boundary so it does not invoke the legacy finance publication across the full database.
+
 ## Rollback and recovery
 
 Keep immutable CSV receipts, rows, page observations, source versions, and reconciliation history. Retry interrupted work through its stored lease/cursor; do not reset completed invoice jobs merely to refresh marketing. Correct source evidence and request reconciliation to retract stale attribution.

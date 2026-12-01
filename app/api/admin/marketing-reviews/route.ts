@@ -1,6 +1,6 @@
 import { after, NextResponse } from 'next/server'
 import { requireActiveAdmin } from '@/lib/server/mis-upload-admin'
-import { ingestionEnabled, runMisGateway } from '@/lib/server/mis-gateway-worker'
+import { ingestionEnabled, kickDrain } from '@/lib/server/mis-gateway-worker'
 import { positiveId, UUID, validateCorrection } from '@/lib/marketing-review/validation'
 
 export const runtime = 'nodejs'
@@ -58,8 +58,6 @@ export async function POST(request: Request) {
     if (['22023','P0002'].includes(error.code)) return fail(error.message, 400)
     return fail('The correction could not be saved. Retry with the same request; no partial correction is committed.', 503)
   }
-  after(async () => {
-    try { await runMisGateway() } catch { console.error('Review correction saved; scheduled reconciliation will retry the durable source revision.') }
-  })
+  after(async () => { await kickDrain() })
   return NextResponse.json(data, { status: 202, headers })
 }
