@@ -11,7 +11,8 @@ const RPC_DEADLINE_MS = 12_000
 const CHUNK_BUDGET_MS = 260_000
 const CPU_CHECK_LIMIT_MS = 110_000
 const STOP_CPU_PCT = 70
-const STOP_DISK_WAIT_PCT = 25
+const STOP_DISK_WAIT_PCT = 50
+const CALL_CENTER_DEADLINE_MS = 5_000
 const PROGRESS = new Set(['completed', 'superseded'])
 const INACTIVE = new Set(['busy', 'awaiting_jobs', 'awaiting_enqueue', 'outside_overnight_window', 'invoice_queue_complete'])
 
@@ -47,13 +48,12 @@ async function workerRpc(admin: SupabaseClient, name: string, args: Record<strin
 }
 
 async function checkCallCenter(admin: SupabaseClient) {
-  const timeoutMs = 7_000
   const auth = fetch(new URL('/auth/v1/admin/users?page=1&per_page=1', process.env.NEXT_PUBLIC_SUPABASE_URL), {
     headers: {
       apikey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? '',
       authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY ?? ''}`,
     },
-    signal: AbortSignal.timeout(timeoutMs),
+    signal: AbortSignal.timeout(CALL_CENTER_DEADLINE_MS),
     cache: 'no-store',
   }).then(async (response) => {
     await response.body?.cancel()
@@ -63,7 +63,7 @@ async function checkCallCenter(admin: SupabaseClient) {
     const [, queue] = await Promise.all([
       auth,
       admin.from('outgoing_call_sheet_view').select('attempt_id').eq('attempt_status', 'pending')
-        .limit(1).abortSignal(AbortSignal.timeout(timeoutMs)),
+        .limit(1).abortSignal(AbortSignal.timeout(CALL_CENTER_DEADLINE_MS)),
     ])
     if (queue.error) throw new WorkerHold('call_center_unavailable')
   } catch {
