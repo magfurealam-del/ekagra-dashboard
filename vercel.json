@@ -5,6 +5,6 @@
   "outputDirectory": ".next",
   "installCommand": "npm install",
   "crons": [
-    { "path": "/api/internal/mis-drain", "schedule": "*/10 * * * *" }
+    { "path": "/api/internal/mis-drain", "schedule": "*/3 * * * *" }
   ]
 }

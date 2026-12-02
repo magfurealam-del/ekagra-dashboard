@@ -29,7 +29,7 @@ export function ingestionEnabled() {
   return process.env.MIS_INGESTION_ENABLED === 'true'
 }
 
-export function misDrainUrl() {
+function misDrainUrl() {
   const productionHost = process.env.VERCEL_ENV === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : undefined
   const host = productionHost || process.env.VERCEL_URL
   return new URL('/api/internal/mis-drain', host ? `https://${host}` : 'http://localhost:3000')
@@ -137,9 +137,8 @@ export async function runMisGateway(forceDaytime = false) {
   const args = { p_lease_id: lease, p_force_daytime: forceDaytime }
   const deadline = Date.now() + CHUNK_BUDGET_MS
   const start = await workerRpc(admin, 'begin_mis_worker_chunk', args)
-  if (start.status !== 'leased') return { ...start, verified: 0, continue: false }
+  if (start.status !== 'leased') return { ...start, verified: 0 }
 
-  let last = 'budget_exhausted'
   let finished = 0
   let failure: string | null = null
   try {
@@ -149,9 +148,8 @@ export async function runMisGateway(forceDaytime = false) {
       if (finished > 0) await sleep(INVOICE_GAP_MS)
       if (Date.now() + RPC_DEADLINE_MS + 25_000 >= deadline) throw new WorkerHold('budget_exhausted')
       const invoice = await workerRpc(admin, 'run_mis_worker_invoice', args)
-      last = invoice.status
-      if (INACTIVE.has(last)) break
-      if (!PROGRESS.has(last)) throw new WorkerHold('invoice_failed')
+      if (INACTIVE.has(invoice.status)) break
+      if (!PROGRESS.has(invoice.status)) throw new WorkerHold('invoice_failed')
     }
     if (finished > 0) {
       await checkCpu(before, deadline - 20_000)
@@ -161,6 +159,5 @@ export async function runMisGateway(forceDaytime = false) {
     failure = error instanceof WorkerHold ? error.reason : 'worker_error'
   }
 
-  const end = await workerRpc(admin, 'finish_mis_worker_chunk', { p_lease_id: lease, p_failure: failure })
-  return { ...end, last, continue: end.status === 'validated' && end.verified === CHUNK_SIZE && PROGRESS.has(last) }
+  return workerRpc(admin, 'finish_mis_worker_chunk', { p_lease_id: lease, p_failure: failure })
 }
