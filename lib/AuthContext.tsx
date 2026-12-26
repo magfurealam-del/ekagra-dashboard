@@ -1,6 +1,6 @@
 'use client'
 
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
@@ -38,64 +38,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(true)
-  const profileUserId = useRef<string | null>(null)
+  const [profileError, setProfileError] = useState(false)
   const router = useRouter()
   const pathname = usePathname()
 
-  async function loadProfile(userId: string) {
-    if (profileUserId.current === userId && profile) return
-    profileUserId.current = userId
-    const { data, error } = await withRetry(
-      () => supabase
-        .from('user_profiles')
-        .select('id, full_name, email, role, is_active, must_change_password')
-        .eq('id', userId)
-        .single(),
-      12000, 2,
-    )
-    if (error) {
-      profileUserId.current = null
-      setProfile(null)
-      throw error
-    }
-    setProfile(data as UserProfile)
-  }
-
   useEffect(() => {
-    withRetry(() => supabase.auth.getSession(), 12000, 2).then(({ data, error }) => {
-      if (error) {
-        setSession(null)
+    let active = true
+    let generation = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      const current = ++generation
+      if (timer) clearTimeout(timer)
+      setSession(newSession)
+      setProfileError(false)
+      if (!newSession) {
         setProfile(null)
         setLoading(false)
         return
       }
-      setSession(data.session)
-      if (data.session) {
-        loadProfile(data.session.user.id).catch(() => {
-          setSession(null)
-          setProfile(null)
-          router.replace('/login')
-        }).finally(() => setLoading(false))
-      } else setLoading(false)
-    }).catch(() => {
-      // Session lookup timed out/failed after retries — fall through to the
-      // logged-out state instead of leaving the app stuck on a loading screen.
-      setSession(null)
-      setProfile(null)
-      setLoading(false)
+
+      // Supabase runs auth callbacks while its session lock is held. Start
+      // database work on the next task so it can read the new access token.
+      setLoading(true)
+      timer = setTimeout(async () => {
+        try {
+          const { data, error } = await withRetry(
+            () => supabase.from('user_profiles')
+              .select('id, full_name, email, role, is_active, must_change_password')
+              .eq('id', newSession.user.id).single(),
+            12000, 2,
+          )
+          if (error) throw error
+          if (active && current === generation) setProfile(data as UserProfile)
+        } catch {
+          if (active && current === generation) {
+            setProfile(null)
+            setProfileError(true)
+          }
+        } finally {
+          if (active && current === generation) setLoading(false)
+        }
+      }, 0)
     })
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
-      setSession(newSession)
-      if (newSession) {
-        loadProfile(newSession.user.id).catch(() => {})
-      } else {
-        profileUserId.current = null
-        setProfile(null)
-      }
-    })
-
-    return () => sub.subscription.unsubscribe()
+    return () => {
+      active = false
+      generation++
+      if (timer) clearTimeout(timer)
+      sub.subscription.unsubscribe()
+    }
   }, [])
 
   // Client-side route guard — every page in this app fetches its own data
@@ -119,11 +111,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.replace('/login')
   }
 
+  const isPublicRoute = PUBLIC_ROUTES.includes(pathname)
+  const canRenderProtectedRoute = !loading && Boolean(session && profile)
+
   return (
     <AuthContext.Provider
       value={{ session, profile, loading, isAdmin: profile?.role === 'admin', signOut }}
     >
-      {children}
+      {isPublicRoute || canRenderProtectedRoute ? children : profileError && session ? (
+        <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-sm text-slate-700" role="alert">
+          <p>We could not load your account. Please try again.</p>
+          <button className="rounded bg-teal-600 px-4 py-2 text-white" onClick={() => window.location.reload()}>Retry</button>
+        </div>
+      ) : (
+        <div className="min-h-screen flex items-center justify-center text-sm text-slate-500" role="status">
+          Checking your session…
+        </div>
+      )}
     </AuthContext.Provider>
   )
 }
