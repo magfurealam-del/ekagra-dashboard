@@ -81,6 +81,18 @@ try {
  assert.equal(decision.insights.cohorts[1].sources.reduce((s,d)=>s+d.contacts,0),2)
  assert.equal(r.previous.period_end,'2020-09-30')
  assert.equal((await report('2020-10-01','2020-10-25',false)).previous,null)
+ // The scoped materializations must preserve the full reporting contract,
+ // including visits outside the report dates for in-period lead cohorts.
+ const beforeScopeChange=await decisions()
+ const beforeOverview=await report()
+ await db.exec(await readFile(new URL('supabase/migrations/20261227101326_improve_decision_insights_appointment_scope.sql',root),'utf8'))
+ const afterScopeChange=await decisions()
+ const afterOverview=await report()
+ assert.deepEqual(afterScopeChange.insights,beforeScopeChange.insights)
+ assert.deepEqual(afterScopeChange.metrics,beforeScopeChange.metrics)
+ assert.deepEqual(afterScopeChange.previous,beforeScopeChange.previous)
+ assert.deepEqual(afterOverview.metrics,beforeOverview.metrics)
+ assert.deepEqual(afterOverview.previous,beforeOverview.previous)
  // Reusing a verified invoice creates unresolved duplicates, not double attendance.
  await db.exec(`INSERT INTO public.crm_appointments(id,patient_id,lead_id,appointment_date,appointment_status,doctor_service,visit_verified,matched_invoice_id)
  VALUES(7,1,1,'2020-10-02','Completed','Doctor',true,1);`)
