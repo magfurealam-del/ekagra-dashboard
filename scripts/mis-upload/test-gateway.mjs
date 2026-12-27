@@ -4,12 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 
 const root = new URL('../../', import.meta.url)
 const read = async (path) => readFile(new URL(path, root), 'utf8')
-let fixture
-try { fixture = JSON.parse(await read('docs/database-baseline/private/gateway-schema-contract.json')) }
-catch {
- console.log('SKIP: live-schema integration snapshot is local only; parser and worker checks still run.')
- process.exit(0)
-}
+const fixture = JSON.parse(await read('supabase/tests/fixtures/gateway-schema-contract.json'))
 const { PGlite } = await import('@electric-sql/pglite')
 const { pgcrypto } = await import('@electric-sql/pglite/contrib/pgcrypto')
 const db = new PGlite({ extensions: { pgcrypto } })
@@ -31,7 +26,7 @@ try {
   }
   await db.exec(`CREATE TABLE ${t.schema}.${t.name} (${t.columns})`)
  }
- const marketingContract=JSON.parse(await read('docs/database-baseline/private/gateway-marketing-schema-contract.json'))
+ const marketingContract=JSON.parse(await read('supabase/tests/fixtures/gateway-marketing-schema-contract.json'))
  for (const t of marketingContract) {
   for (const match of t.columns.matchAll(/nextval\('([^']+)'::regclass\)/g)) await db.exec(`CREATE SEQUENCE IF NOT EXISTS ${match[1]}`)
   await db.exec(`CREATE TABLE ${t.schema}.${t.name} (${t.columns})`)
@@ -288,6 +283,6 @@ try {
  assert.equal((await scalar('SELECT visit_verified FROM public.crm_appointments WHERE id=$1',[appointment])).visit_verified,false); tests++
  console.log(`PASS: ${tests} PostgreSQL ingestion scenarios; live schema contract, synthetic rows only.`)
 } catch (error) {
- console.error('FAIL:',error.message,'DETAIL:',error.detail,'CONTEXT:',error.where)
+ console.error('FAIL:',error.message,'DETAIL:',error.detail,'CONTEXT:',error.where,'STACK:',error.stack)
  process.exitCode=1
 } finally { await db.close() }

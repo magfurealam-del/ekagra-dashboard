@@ -14,10 +14,30 @@ export default function LoginPage() {
     e.preventDefault()
     setError('')
     setLoading(true)
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    setLoading(false)
-    if (error) { setError('Invalid email or password.'); return }
-    window.location.href = '/'
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) {
+        const code = error.code
+        const status = error.status ?? 0
+        if (code === 'invalid_credentials') {
+          setError('Invalid email or password.')
+        } else if (code === 'email_not_confirmed') {
+          setError('This email address has not been confirmed. Contact an administrator.')
+        } else if (status === 429 || code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') {
+          setError('Too many sign-in attempts. Please wait a moment and try again.')
+        } else if (status >= 500 || code === 'request_timeout' || code === 'unexpected_failure') {
+          setError('Sign-in service is temporarily unavailable. Please try again shortly.')
+        } else {
+          setError('Sign-in could not be completed. Please try again or contact an administrator.')
+        }
+        return
+      }
+      window.location.href = '/'
+    } catch {
+      setError('Sign-in service is temporarily unavailable. Please check your connection and try again.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
