@@ -85,7 +85,7 @@ try {
  // including visits outside the report dates for in-period lead cohorts.
  const beforeScopeChange=await decisions()
  const beforeOverview=await report()
- await db.exec(await readFile(new URL('supabase/migrations/20261227101326_improve_decision_insights_appointment_scope.sql',root),'utf8'))
+ await db.exec(await readFile(new URL('supabase/migrations/20261227102752_improve_decision_insights_appointment_scope.sql',root),'utf8'))
  const afterScopeChange=await decisions()
  const afterOverview=await report()
  assert.deepEqual(afterScopeChange.insights,beforeScopeChange.insights)
