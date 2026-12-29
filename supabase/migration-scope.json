@@ -322,7 +322,7 @@
       "sha256": "1ae76a246b2ec28cca40578ddce0a8e41048b7c312e3df97e29174cfe277aef6"
     },
     {
-      "file": "20261228110045_remove_duplicate_indexes.sql",
+      "file": "20261229094132_remove_duplicate_indexes.sql",
       "sha256": "7c7858622cc3047a54eb5b6244c1195d3c7ef25c7e05ab316efb310bc7714855"
     }
   ]
