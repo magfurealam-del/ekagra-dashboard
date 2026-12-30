@@ -352,6 +352,10 @@
     {
       "file": "20261230150000_zernio_webhook_secret_store.sql",
       "sha256": "1ac65b2b3ad0b4d9243eeb3aafcc9bde27b919c4955b4e639d8cdaba2a488e8c"
+    },
+    {
+      "file": "20261230160000_meta_ad_performance_tables.sql",
+      "sha256": "8171bd7f9523b26de28dd12b45f9cee4e7ace56e263e450ec9dd7b3543dba53e"
     }
   ]
 }
