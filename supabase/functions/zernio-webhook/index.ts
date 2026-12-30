@@ -46,11 +46,23 @@ async function verified(secret: string, id: string, ts: string, body: string, he
   })
 }
 
+let signingSecret = ""
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response("Method Not Allowed", { status: 405 })
   const raw = await req.text()
   const id = req.headers.get("webhook-id") ?? ""
-  const ok = await verified(Deno.env.get("ZERNIO_WEBHOOK_SECRET") ?? "", id,
+  const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
+    { auth: { persistSession: false } })
+  // The signing secret is an Edge Function secret, or the one zernio-webhook-setup saved in Vault.
+  if (!signingSecret) {
+    signingSecret = Deno.env.get("ZERNIO_WEBHOOK_SECRET") ?? ""
+    if (!signingSecret) {
+      const { data } = await db.rpc("zernio_runtime_secret", { p_name: "zernio_webhook_secret" })
+      signingSecret = typeof data === "string" ? data : ""
+    }
+  }
+  const ok = await verified(signingSecret, id,
     req.headers.get("webhook-timestamp") ?? "", raw, req.headers.get("webhook-signature") ?? "")
   if (!ok) return new Response("Invalid signature", { status: 401 })
 
@@ -60,9 +72,6 @@ Deno.serve(async (req: Request) => {
   const data = rec(event.data)
   const object = rec(data.object)
   const accountId = String(object.accountId ?? rec(data.destination).accountId ?? "") || null
-
-  const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
-    { auth: { persistSession: false } })
 
   const { error: insertError } = await db.from("zernio_webhook_events")
     .upsert({ webhook_event_id: String(event.id ?? id), event_type: type, zernio_account_id: accountId, payload: event },

@@ -348,6 +348,10 @@
     {
       "file": "20261230140000_meta_queue_exclusions_and_label_ad_ids.sql",
       "sha256": "d423cac6c5c47b71e3894871071bb25f892c06f4007064d7f8fa60bb200e3686"
+    },
+    {
+      "file": "20261230150000_zernio_webhook_secret_store.sql",
+      "sha256": "1ac65b2b3ad0b4d9243eeb3aafcc9bde27b919c4955b4e639d8cdaba2a488e8c"
     }
   ]
 }
