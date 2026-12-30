@@ -98,6 +98,109 @@ Deno.serve(async (req: Request) => {
       await db.from("zernio_sync_state").upsert({ sync_kind: "inbox_conversations", scope_id: accountId,
         last_started_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "sync_kind,scope_id" })
 
+      // Stored newest-message time per chat, so unchanged chats are skipped.
+      const known = new Map<string, number>()
+      {
+        const { data: rows } = await db.from("zernio_conversations").select("zernio_conversation_id, last_message_at")
+          .eq("zernio_account_id", accountId)
+        for (const r of rows ?? []) if (r.last_message_at) known.set(String(r.zernio_conversation_id), Date.parse(String(r.last_message_at)))
+      }
+      const isNewer = (c: Row) => {
+        const t = Date.parse(String(c.updatedTime ?? ""))
+        const k = known.get(String(c.id))
+        return k === undefined || !Number.isFinite(t) || t > k
+      }
+      const processConv = async (c: Row) => {
+            const ad = rec(c.adAttribution), meta = rec(c.metadata), ref = rec(c.referral)
+            const adId = str(ad.adId) ?? str(meta.meta_ad_id) ?? str(ref.adId)
+            const { participantPicture: _pic, ...raw } = c
+            const { error: convError } = await db.from("zernio_conversations").upsert({
+              zernio_conversation_id: String(c.id),
+              zernio_account_id: accountId,
+              platform: String(c.platform ?? account.platform),
+              platform_conversation_id: str(c.platformConversationId),
+              participant_id: str(c.participantId),
+              participant_name: str(c.participantName),
+              page_id: str(c.pageId),
+              status: str(c.status),
+              unread_count: typeof c.unreadCount === "number" ? c.unreadCount : null,
+              // last_message_at is written only after the messages are saved (below),
+              // so a chat whose messages failed to load is tried again next run.
+              source_updated_at: str(c.updatedAt),
+              ad_attribution: Object.keys(ad).length ? ad : null,
+              referral: Object.keys(ref).length ? ref : null,
+              meta_ad_id: adId,
+              meta_ad_name: str(ad.name) ?? str(meta.meta_ad_title),
+              meta_campaign_id: str(ad.campaignId),
+              meta_campaign_name: str(ad.campaignName),
+              meta_adset_id: str(ad.adSetId),
+              meta_adset_name: str(ad.adSetName),
+              meta_ad_account_id: str(ad.adAccountId),
+              meta_ad_post_id: str(ad.platformPostId) ?? str(meta.meta_ad_post_id),
+              ad_captured_at: str(meta.meta_ad_captured_at) ?? str(ref.capturedAt),
+              raw,
+              synced_at: new Date().toISOString(),
+            }, { onConflict: "zernio_conversation_id" })
+            if (convError) { stats.errors.push(`conversation_upsert_failed:${convError.message}`); return }
+            stats.conversations++
+
+            const mq = new URLSearchParams({ limit: "50", sort: "sent-desc", accountId })
+            const msgs = (rec(await zernio(`/conversations/${encodeURIComponent(String(c.id))}/messages?${mq}`)).data as Row[] | undefined) ?? []
+            const rows = msgs.reverse().map((m) => ({
+              zernio_message_id: String(m.id),
+              zernio_conversation_id: String(c.id),
+              zernio_account_id: accountId,
+              platform: str(m.platform) ?? String(c.platform ?? account.platform),
+              direction: str(m.direction),
+              message_text: str(m.message),
+              sender_id: str(m.senderId),
+              sender_name: str(m.senderName),
+              sent_at: str(m.sentAt) ?? str(m.createdAt),
+              attachments: Array.isArray(m.attachments) ? m.attachments : [],
+              raw: m,
+              synced_at: new Date().toISOString(),
+            }))
+            // Page labels on a Messenger chat (Meta's own ad_id.* labels are kept but not tagged).
+            if (String(c.platform) === "facebook") {
+              try {
+                const lp = await zernio(`/conversations/${encodeURIComponent(String(c.id))}/labels?accountId=${encodeURIComponent(accountId)}`)
+                const labels = ((lp.data as Row[] | undefined) ?? []).filter((l) => str(l.id) && str(l.name))
+                await db.from("zernio_conversation_labels").delete().eq("zernio_conversation_id", String(c.id))
+                if (labels.length) await db.from("zernio_conversation_labels").upsert(labels.map((l) => ({
+                  zernio_conversation_id: String(c.id), label_id: String(l.id), label_name: String(l.name), synced_at: new Date().toISOString(),
+                })), { onConflict: "zernio_conversation_id,label_id" })
+                await db.from("zernio_conversations").update({ page_labels: [...new Set(labels.map((l) => String(l.name)))] })
+                  .eq("zernio_conversation_id", String(c.id))
+              } catch (e) { stats.errors.push(`labels_read_failed:${String((e as Error).message ?? e)}`) }
+            }
+            if (rows.length) {
+              // New messages only: a stored message keeps its tags and lead link.
+              const { error: msgError } = await db.from("zernio_messages")
+                .upsert(rows, { onConflict: "zernio_message_id", ignoreDuplicates: true })
+              if (msgError) { stats.errors.push(`messages_upsert_failed:${msgError.message}`); return }
+              stats.messages += rows.length
+            }
+            await db.from("zernio_conversations").update({ last_message_at: str(c.updatedTime) })
+              .eq("zernio_conversation_id", String(c.id))
+        known.set(String(c.id), Date.parse(String(c.updatedTime ?? "")) || Date.now())
+      }
+      const tryConv = async (c: Row) => {
+        try { await processConv(c) } catch (e) { stats.errors.push(`conversation_failed:${String((e as Error).message ?? e)}`) }
+      }
+
+      // a. Newest chats first, every run, so new patients show up within 5 minutes.
+      {
+        try {
+          const fq = new URLSearchParams({ accountId, sort: "last-message-desc", limit: "50", include: "adAttribution,referral,unreadCount" })
+          const fresh = (rec(await zernio(`/conversations?${fq}`)).data as Row[] | undefined) ?? []
+          for (const c of fresh) {
+            if (Date.now() > deadline) break
+            if (isNewer(c)) await tryConv(c)
+          }
+        } catch (e) { stats.errors.push(`newest_read_failed:${String((e as Error).message ?? e)}`) }
+      }
+
+      // b. Catch-up pass over everything changed since the last full pass.
       let cursor: string | null = str(saved.cursor)
       let pageCursor: string | null = cursor
       let nextSince: string | null = null
@@ -112,74 +215,7 @@ Deno.serve(async (req: Request) => {
 
         for (const c of convs) {
           if (Date.now() > deadline) break
-          const ad = rec(c.adAttribution), meta = rec(c.metadata), ref = rec(c.referral)
-          const adId = str(ad.adId) ?? str(meta.meta_ad_id) ?? str(ref.adId)
-          const { participantPicture: _pic, ...raw } = c
-          const { error: convError } = await db.from("zernio_conversations").upsert({
-            zernio_conversation_id: String(c.id),
-            zernio_account_id: accountId,
-            platform: String(c.platform ?? account.platform),
-            platform_conversation_id: str(c.platformConversationId),
-            participant_id: str(c.participantId),
-            participant_name: str(c.participantName),
-            page_id: str(c.pageId),
-            status: str(c.status),
-            unread_count: typeof c.unreadCount === "number" ? c.unreadCount : null,
-            last_message_at: str(c.updatedTime),
-            source_updated_at: str(c.updatedAt),
-            ad_attribution: Object.keys(ad).length ? ad : null,
-            referral: Object.keys(ref).length ? ref : null,
-            meta_ad_id: adId,
-            meta_ad_name: str(ad.name) ?? str(meta.meta_ad_title),
-            meta_campaign_id: str(ad.campaignId),
-            meta_campaign_name: str(ad.campaignName),
-            meta_adset_id: str(ad.adSetId),
-            meta_adset_name: str(ad.adSetName),
-            meta_ad_account_id: str(ad.adAccountId),
-            meta_ad_post_id: str(ad.platformPostId) ?? str(meta.meta_ad_post_id),
-            ad_captured_at: str(meta.meta_ad_captured_at) ?? str(ref.capturedAt),
-            raw,
-            synced_at: new Date().toISOString(),
-          }, { onConflict: "zernio_conversation_id" })
-          if (convError) { stats.errors.push(`conversation_upsert_failed:${convError.message}`); continue }
-          stats.conversations++
-
-          const mq = new URLSearchParams({ limit: "50", sort: "sent-desc", accountId })
-          const msgs = (rec(await zernio(`/conversations/${encodeURIComponent(String(c.id))}/messages?${mq}`)).data as Row[] | undefined) ?? []
-          const rows = msgs.reverse().map((m) => ({
-            zernio_message_id: String(m.id),
-            zernio_conversation_id: String(c.id),
-            zernio_account_id: accountId,
-            platform: str(m.platform) ?? String(c.platform ?? account.platform),
-            direction: str(m.direction),
-            message_text: str(m.message),
-            sender_id: str(m.senderId),
-            sender_name: str(m.senderName),
-            sent_at: str(m.sentAt) ?? str(m.createdAt),
-            attachments: Array.isArray(m.attachments) ? m.attachments : [],
-            raw: m,
-            synced_at: new Date().toISOString(),
-          }))
-          // Page labels on a Messenger chat (Meta's own ad_id.* labels are kept but not tagged).
-          if (String(c.platform) === "facebook") {
-            try {
-              const lp = await zernio(`/conversations/${encodeURIComponent(String(c.id))}/labels?accountId=${encodeURIComponent(accountId)}`)
-              const labels = ((lp.data as Row[] | undefined) ?? []).filter((l) => str(l.id) && str(l.name))
-              await db.from("zernio_conversation_labels").delete().eq("zernio_conversation_id", String(c.id))
-              if (labels.length) await db.from("zernio_conversation_labels").upsert(labels.map((l) => ({
-                zernio_conversation_id: String(c.id), label_id: String(l.id), label_name: String(l.name), synced_at: new Date().toISOString(),
-              })), { onConflict: "zernio_conversation_id,label_id" })
-              await db.from("zernio_conversations").update({ page_labels: [...new Set(labels.map((l) => String(l.name)))] })
-                .eq("zernio_conversation_id", String(c.id))
-            } catch (e) { stats.errors.push(`labels_read_failed:${String((e as Error).message ?? e)}`) }
-          }
-          if (rows.length) {
-            // New messages only: a stored message keeps its tags and lead link.
-            const { error: msgError } = await db.from("zernio_messages")
-              .upsert(rows, { onConflict: "zernio_message_id", ignoreDuplicates: true })
-            if (msgError) stats.errors.push(`messages_upsert_failed:${msgError.message}`)
-            else stats.messages += rows.length
-          }
+          if (isNewer(c)) await tryConv(c)
         }
         const pag = rec(page.pagination)
         cursor = pag.hasMore ? str(pag.nextCursor) : null
