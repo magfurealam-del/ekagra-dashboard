@@ -332,6 +332,10 @@
     {
       "file": "20261230100500_zernio_runtime_secrets_reader.sql",
       "sha256": "1bf77e0c706965366710f452fdf4822a24eaf7c4c63341b787275a72d8be5f72"
+    },
+    {
+      "file": "20261230120000_zernio_inbox_ingestion_and_lead_links.sql",
+      "sha256": "7a3585437697628cbf727ae041e31638ac3a6bfb4e727c1ecd383e0fcc41d727"
     }
   ]
 }
