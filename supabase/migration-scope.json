@@ -384,6 +384,14 @@
     {
       "file": "20261230193000_messenger_call_list_context.sql",
       "sha256": "00e0376b32314d30289900d3942f11c4be55f05738e4187d662ad0654e69787b"
+    },
+    {
+      "file": "20261230194000_messenger_chat_score.sql",
+      "sha256": "b0fd30d93655b7387b23576aa6c0819d9b50d8392e84f00b30573e3b5ebc083c"
+    },
+    {
+      "file": "20261230195000_messenger_call_list_score.sql",
+      "sha256": "7e5615d0fd956d0e2853ec8ab03d9ae47c9ae7d8649b4ec157c7adf7909fabfa"
     }
   ]
 }

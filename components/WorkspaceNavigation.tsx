@@ -8,7 +8,6 @@ import {
   FileUp,
   LayoutDashboard,
   LogOut,
-  MessageCircle,
   Menu,
   PhoneOutgoing,
   Send,
@@ -58,7 +57,6 @@ const groups: {
       { href: '/patients', label: 'Patients', icon: Users },
       { href: '/calendar', label: 'Appointments', icon: CalendarDays },
       { href: '/outgoing-calls', label: 'Outbound calls', icon: PhoneOutgoing },
-      { href: '/call-list', label: 'Messenger call list', icon: MessageCircle },
       {
         href: '/doctor-availability',
         label: 'Doctor availability',

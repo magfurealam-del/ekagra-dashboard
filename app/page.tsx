@@ -10,6 +10,7 @@ import DoctorDatePicker from '@/components/DoctorDatePicker'
 import { useDropdownOptions } from '@/hooks/useDropdownOptions'
 import { useMetaAdOptions } from '@/hooks/useMetaAdOptions'
 import { useAuth } from '@/lib/AuthContext'
+import MessengerCallList from '@/components/MessengerCallList'
 import {
   FOLLOWUP_QUEUE_OUTCOMES, CALLBACK_OUTCOMES, SUPPRESSED_OUTCOMES,
   defaultPriority,
@@ -139,19 +140,22 @@ export default function LeadIntakePage() {
     if (profile?.full_name) set('agent_name', profile.full_name)
   }, [profile?.full_name]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // "Add as lead" on the Messenger call list opens this form with the chat's
-  // name, phone and ad filled in. Saving the lead links the chat by phone.
+  // A Messenger chat from the call list fills the form with its name, phone and ad.
+  // Saving the lead links the chat (and its ad) to the lead by phone.
+  const [showMessenger, setShowMessenger] = useState(true)
+  function prefillFromMessenger(p: { phone?: string | null; name?: string | null; meta_ad_id?: string | null }) {
+    if (p.phone) { setPhone(p.phone); set('phone', p.phone) }
+    if (p.name) set('patient_name', p.name)
+    if (p.meta_ad_id) set('meta_ad_id', p.meta_ad_id)
+    set('source_channel', 'Facebook Page / Messenger')
+    set('call_direction', 'Outgoing')
+  }
   useEffect(() => {
     const q = new URLSearchParams(window.location.search)
     if (q.get('from') !== 'messenger') return
-    const prefill = window.setTimeout(() => {
-      const p = q.get('phone') || ''
-      if (p) { setPhone(p); set('phone', p) }
-      if (q.get('name')) set('patient_name', q.get('name'))
-      if (q.get('meta_ad_id')) set('meta_ad_id', q.get('meta_ad_id'))
-      set('source_channel', 'Facebook Page / Messenger')
-      set('call_direction', 'Outgoing')
-    }, 0)
+    const prefill = window.setTimeout(() => prefillFromMessenger({
+      phone: q.get('phone'), name: q.get('name'), meta_ad_id: q.get('meta_ad_id'),
+    }), 0)
     return () => window.clearTimeout(prefill)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -421,6 +425,24 @@ export default function LeadIntakePage() {
           </button>
         </div>
       </div>
+
+      {/* New patients from Messenger: chats with no CRM lead yet, best first */}
+      <section className="bg-white rounded-xl border border-sky-200 p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-800">New patients from Messenger</h2>
+          <button type="button" onClick={() => setShowMessenger((v) => !v)}
+            className="border border-slate-300 px-3 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
+            {showMessenger ? 'Hide' : 'Show'}
+          </button>
+        </div>
+        {showMessenger && (
+          <MessengerCallList embedded onAddLead={(r) => {
+            prefillFromMessenger({ phone: r.phone, name: r.participant_name, meta_ad_id: r.meta_ad_id })
+            setShowMessenger(false)
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+          }} />
+        )}
+      </section>
 
       {/* Section 1: Patient Lookup */}
       <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">

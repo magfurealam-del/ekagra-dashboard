@@ -28,6 +28,13 @@ function dhakaStatus(area: string | null): string | null {
   return DHAKA_AREAS.has(area) ? 'Dhaka' : 'Outside Dhaka'
 }
 
+// Messenger chat score (0-100) from the patient's best linked chat.
+const SCORE_STYLES: Record<string, string> = {
+  hot: 'bg-rose-100 text-rose-700',
+  warm: 'bg-amber-100 text-amber-700',
+  cold: 'bg-slate-100 text-slate-600',
+}
+
 type Column = { key: string; label: string; sortable?: boolean }
 
 const COLUMNS: Column[] = [
@@ -37,6 +44,7 @@ const COLUMNS: Column[] = [
   { key: 'patient_type', label: 'Type', sortable: true },
   { key: 'area', label: 'Area', sortable: true },
   { key: 'dhaka_status', label: 'Location', sortable: true },
+  { key: 'messenger_score', label: 'Chat score', sortable: true },
   { key: 'created_at', label: 'Registered', sortable: true },
 ]
 
@@ -59,7 +67,7 @@ export default function PatientListPage() {
     setLoading(true)
     let q = supabase
       .from('patients')
-      .select('id, full_name, phone, hn, hospital_patient_id, patient_type, area, created_at')
+      .select('id, full_name, phone, hn, hospital_patient_id, patient_type, area, created_at, messenger_score, messenger_grade')
     if (query) {
       q = q.or(`full_name.ilike.%${query}%,phone.ilike.%${query}%,hn.ilike.%${query}%,hospital_patient_id.ilike.%${query}%`)
     }
@@ -171,6 +179,13 @@ export default function PatientListPage() {
                     {r.dhaka_status ? (
                       <span className={`text-xs rounded px-1.5 py-0.5 ${DHAKA_STYLES[r.dhaka_status] || 'bg-slate-100 text-slate-600'}`}>
                         {r.dhaka_status}
+                      </span>
+                    ) : '—'}
+                  </td>
+                  <td className="px-3 py-2">
+                    {r.messenger_grade ? (
+                      <span className={`text-xs rounded px-1.5 py-0.5 ${SCORE_STYLES[r.messenger_grade] || 'bg-slate-100 text-slate-600'}`}>
+                        {r.messenger_grade === 'hot' ? 'Hot' : r.messenger_grade === 'warm' ? 'Warm' : 'Cold'} {r.messenger_score}
                       </span>
                     ) : '—'}
                   </td>
