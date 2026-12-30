@@ -364,6 +364,10 @@
     {
       "file": "20261230170000_meta_ad_depth_creatives_audience.sql",
       "sha256": "fff8e539b60ac647838f6cfca082f557149a8fe0541b77be01a1c7e7732c3714"
+    },
+    {
+      "file": "20261230180000_zernio_ads_history_catchup.sql",
+      "sha256": "277a2b5bcf5a3b93bf4c96ef19987f488b92632a2358b383edc608e467063373"
     }
   ]
 }
