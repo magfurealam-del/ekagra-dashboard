@@ -340,6 +340,10 @@
     {
       "file": "20261230203000_mis_reconciliation_half_minute_dispatch.sql",
       "sha256": "fd36c037ca948b3b5d0fea445acb53bce7f168acdcd0eebeee9435af9980e6ff"
+    },
+    {
+      "file": "20261230204500_restore_safe_mis_dispatch_cadence.sql",
+      "sha256": "4326f155c3f17a464774b16b636525259b8b4525a8af05c486a581740a94da32"
     }
   ]
 }
