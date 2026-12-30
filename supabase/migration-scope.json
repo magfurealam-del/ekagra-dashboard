@@ -392,6 +392,10 @@
     {
       "file": "20261230195000_messenger_call_list_score.sql",
       "sha256": "7e5615d0fd956d0e2853ec8ab03d9ae47c9ae7d8649b4ec157c7adf7909fabfa"
+    },
+    {
+      "file": "20261230196000_messenger_call_list_phone_only.sql",
+      "sha256": "1bcdb82223c24636aabb990512bc1002740e0bbd11489cc4f6ec340bbc8b610f"
     }
   ]
 }

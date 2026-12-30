@@ -74,6 +74,23 @@ function selectBalancedQueue(rows: any[], limit = 250) {
 export default function OutgoingCallsPage() {
   const date = todayDhaka()
   const [rows, setRows] = useState<any[]>([])
+  // Messenger chat score (0-100, hot/warm/cold) for patients in the queue.
+  const [chatScores, setChatScores] = useState<Record<string, { score: number; grade: string }>>({})
+  useEffect(() => {
+    const ids = [...new Set(rows.map((r) => r.patient_id).filter((v) => v != null))]
+    if (!ids.length) return
+    let cancelled = false
+    void (async () => {
+      const found: Record<string, { score: number; grade: string }> = {}
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data } = await supabase.from('patients').select('id, messenger_score, messenger_grade')
+          .in('id', ids.slice(i, i + 200)).not('messenger_score', 'is', null)
+        for (const p of data ?? []) found[String(p.id)] = { score: p.messenger_score as number, grade: String(p.messenger_grade) }
+      }
+      if (!cancelled) setChatScores(found)
+    })()
+    return () => { cancelled = true }
+  }, [rows])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [metrics, setMetrics] = useState<any | null>(null)
@@ -357,6 +374,7 @@ export default function OutgoingCallsPage() {
         <div className="min-h-0 min-w-0">
           <QueueList
             rows={filteredRows}
+            chatScores={chatScores}
             loading={loading}
             search={search}
             onSearch={setSearch}

@@ -100,7 +100,6 @@ export default function MessengerCallList({ onAddLead, embedded = false }: { onA
 
   const visible = rows.filter((r) => showClosed || !closed.has(r.status))
   const withPhone = visible.filter((r) => r.reason === 'shared_phone')
-  const noPhone = visible.filter((r) => r.reason === 'replied_3_plus')
 
   const copy = (text: string) => { void navigator.clipboard?.writeText(text) }
 
@@ -119,9 +118,7 @@ export default function MessengerCallList({ onAddLead, embedded = false }: { onA
                   </span>
                 )}
               </p>
-              {!!r.chat_score_reasons?.length && (
-                <p className="text-xs text-slate-500">{r.chat_score_reasons.join(' · ')}</p>
-              )}
+
               <p className="text-xs text-slate-500">
                 {r.patient_messages} messages from the patient · last {when(r.last_patient_message_at)} · first {when(r.first_message_at)}
               </p>
@@ -191,7 +188,7 @@ export default function MessengerCallList({ onAddLead, embedded = false }: { onA
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           {!embedded && <h1 className="text-xl font-semibold text-slate-900">Messenger call list</h1>}
-          <p className="text-sm text-slate-600">New patients from Messenger with no CRM lead yet, best chats first. It refreshes every 5 minutes. Saving the lead links the chat and its ad automatically.</p>
+          <p className="text-sm text-slate-600">New patients from Messenger who shared a phone number and have no CRM lead yet, best chats first. It refreshes every 5 minutes. Saving the lead links the chat and its ad automatically.</p>
         </div>
         <div className="flex items-center gap-3 text-sm">
           <label className="flex items-center gap-2 text-slate-600">
@@ -206,11 +203,6 @@ export default function MessengerCallList({ onAddLead, embedded = false }: { onA
       <section className="space-y-2">
         <h2 className="text-base font-semibold text-slate-800">Shared a phone number ({withPhone.length})</h2>
         {cards(withPhone, true)}
-      </section>
-      <section className="space-y-2">
-        <h2 className="text-base font-semibold text-slate-800">Replied 3 times or more, no phone yet ({noPhone.length})</h2>
-        <p className="text-sm text-slate-600">Reply in the Zernio inbox and ask for their number. Once they share it, the chat moves up to the list above.</p>
-        {cards(noPhone, false)}
       </section>
     </div>
   )
