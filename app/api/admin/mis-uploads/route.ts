@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { BUCKET, jsonError, requireActiveAdmin, uploadsEnabled } from '@/lib/server/mis-upload-admin'
+import { ingestionEnabled } from '@/lib/server/mis-gateway-worker'
 
 export const runtime = 'nodejs'
 
@@ -13,7 +14,7 @@ export async function GET(request: Request) {
     p_limit: 50,
   })
   if (error) return jsonError('Upload history is temporarily unavailable.', 503)
-  return NextResponse.json({ uploads: data ?? [] })
+  return NextResponse.json({ uploads: data ?? [], ingestionEnabled: ingestionEnabled() }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function POST(request: Request) {
