@@ -426,24 +426,6 @@ export default function LeadIntakePage() {
         </div>
       </div>
 
-      {/* New patients from Messenger: chats with no CRM lead yet, best first */}
-      <section className="bg-white rounded-xl border border-sky-200 p-5 space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-base font-semibold text-slate-800">New patients from Messenger</h2>
-          <button type="button" onClick={() => setShowMessenger((v) => !v)}
-            className="border border-slate-300 px-3 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
-            {showMessenger ? 'Hide' : 'Show'}
-          </button>
-        </div>
-        {showMessenger && (
-          <MessengerCallList embedded onAddLead={(r) => {
-            prefillFromMessenger({ phone: r.phone, name: r.participant_name, meta_ad_id: r.meta_ad_id })
-            setShowMessenger(false)
-            window.scrollTo({ top: 0, behavior: 'smooth' })
-          }} />
-        )}
-      </section>
-
       {/* Section 1: Patient Lookup */}
       <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
         <SectionTitle n={1} title="Patient Lookup" />
@@ -530,7 +512,25 @@ export default function LeadIntakePage() {
       </section>
 
       {/* Sections 2, 3, 4 side by side */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+      {/* New patients from Messenger: chats with no CRM lead yet, best first */}
+      <section className="bg-white rounded-xl border border-sky-200 p-5 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-800">New patients from Messenger</h2>
+          <button type="button" onClick={() => setShowMessenger((v) => !v)}
+            className="border border-slate-300 px-3 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
+            {showMessenger ? 'Hide' : 'Show'}
+          </button>
+        </div>
+        {showMessenger && (
+          <MessengerCallList embedded onAddLead={(r) => {
+            prefillFromMessenger({ phone: r.phone, name: r.participant_name, meta_ad_id: r.meta_ad_id })
+            setShowMessenger(false)
+            document.getElementById('lead-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }} />
+        )}
+      </section>
+
+      <div id="lead-details" className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start scroll-mt-4">
         {/* Section 2: Lead Details */}
           <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
             <SectionTitle n={2} title="Lead Details" />

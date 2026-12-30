@@ -396,6 +396,10 @@
     {
       "file": "20261230196000_messenger_call_list_phone_only.sql",
       "sha256": "1bcdb82223c24636aabb990512bc1002740e0bbd11489cc4f6ec340bbc8b610f"
+    },
+    {
+      "file": "20261230197000_messenger_call_list_known_numbers.sql",
+      "sha256": "72dc2e3a75090a4539ea101b9639af45e42584bc70317ad6ca75045a27a0faff"
     }
   ]
 }
