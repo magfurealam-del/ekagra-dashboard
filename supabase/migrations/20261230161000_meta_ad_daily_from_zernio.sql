@@ -13,7 +13,7 @@ begin
     ad_id, metric_date, ad_account_id, campaign_id, campaign_name, adset_id, adset_name, ad_name,
     effective_status, currency, spend, impressions, reach, frequency, clicks, link_clicks, ctr, cpm, cpc,
     results, result_type, cost_per_result, messaging_conversations_started, raw, source, fetched_at)
-  select a.platform_ad_id, m.metric_date, coalesce(a.platform_ad_account_id, acc.platform_ad_account_id),
+  select a.platform_ad_id, m.metric_date, replace(coalesce(a.platform_ad_account_id, acc.platform_ad_account_id), 'act_', ''),
          a.platform_campaign_id, a.campaign_name, a.platform_adset_id, a.adset_name, a.ad_name,
          upper(a.ad_status), coalesce(m.currency, a.currency), m.spend, m.impressions, m.reach,
          round(m.impressions::numeric / nullif(m.reach, 0), 4), m.clicks, m.link_clicks,
