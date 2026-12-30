@@ -503,14 +503,14 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
                           const detail = reviewDetails[upload.uploadId]
                           return (
                             <div className="space-y-4 text-sm">
-                              <p className="text-slate-700">Original source and previous invoice versions are retained. Reconciliation runs continuously after upload; queued does not mean reconciled.</p>
+                              <p className="text-slate-700">Original source and previous invoice versions are retained. Automatic reconciliation resumes when resource checks pass; queued does not mean reconciled.</p>
                               {pipelines[upload.uploadId] ? (() => {
                                 const pipeline = pipelines[upload.uploadId]!
                                 return <div className="space-y-2 rounded-lg border border-teal-200 bg-white p-4">
                                   <p className="font-semibold">{pipeline.published ? 'Reconciled and published' : 'Reconciliation in progress'}</p>
                                   <p>{pipeline.completed} completed · {pipeline.pending} pending · {pipeline.failed} failed · {pipeline.superseded} superseded · {pipeline.invoices} invoices</p>
                                   <p aria-live="polite">Downstream publication: {pipeline.publicationStage.replaceAll('_', ' ')}. Use Refresh sources and reconciliation to load the latest status.</p>
-                                  {(pipeline.pending > 0 || (!pipeline.published && pipeline.failed === 0)) && (
+                                  {!upload.automaticIntake && (pipeline.pending > 0 || (!pipeline.published && pipeline.failed === 0)) && (
                                     <button
                                       type="button"
                                       disabled={!ingestionEnabled || reviewing === upload.uploadId}
