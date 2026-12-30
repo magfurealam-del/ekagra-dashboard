@@ -43,6 +43,7 @@ begin
   return cardinality(v_phones);
 end; $$;
 revoke all on function public.store_page_inbox_chat(text, text, text, text[], text[], timestamptz, timestamptz, integer) from public, anon, authenticated;
+grant execute on function public.store_page_inbox_chat(text, text, text, text[], text[], timestamptz, timestamptz, integer) to service_role;
 
 -- Proposed matches for review: a lead whose phone a patient typed in a Page chat that
 -- came from an ad. sure = the number appears in exactly one ad chat and belongs to one lead.

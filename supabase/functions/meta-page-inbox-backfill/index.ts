@@ -52,14 +52,27 @@ Deno.serve(async (req: Request) => {
     const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` },
       signal: AbortSignal.timeout(Math.max(1000, Math.min(25_000, deadline - Date.now()))) })
     const json = rec(await res.json().catch(() => ({})))
-    if (!res.ok || json.error) throw new Error(`graph_${res.status}_${String(rec(json.error).code ?? "")}`)
+    if (!res.ok || json.error) {
+      const e = rec(json.error)
+      // Meta's error text names the problem (expired, malformed, missing permission); it never contains the key.
+      throw new Error(`graph_${res.status}_${String(e.code ?? "")}_${String(e.error_subcode ?? "")}: ${String(e.message ?? "").slice(0, 160)}`)
+    }
     return json
   }
 
   try {
-    let token = Deno.env.get("META_PAGE_TOKEN") ?? ""
-    if (!token) {
-      const user = Deno.env.get("META_USER_TOKEN") ?? ""
+    // Tolerate a pasted key with spaces, quotes or a leading "Bearer".
+    const clean = (v: string) => v.trim().replace(/^['"]|['"]$/g, "").replace(/^Bearer\s+/i, "").trim()
+    let token = clean(Deno.env.get("META_PAGE_TOKEN") ?? "")
+    if (token) {
+      // A key copied while the Explorer was set to "User" is a person's key: swap it for the Page's own.
+      const me = await graph(`${GRAPH}/me?fields=id`, token)
+      if (String(me.id) !== PAGE_ID) {
+        token = String((await graph(`${GRAPH}/${PAGE_ID}?fields=access_token`, token)).access_token ?? "")
+        if (!token) throw new Error("page_token_unavailable: the key's account cannot manage the Ekagra Page")
+      }
+    } else {
+      const user = clean(Deno.env.get("META_USER_TOKEN") ?? "")
       if (!user) throw new Error("meta_token_missing")
       token = String((await graph(`${GRAPH}/${PAGE_ID}?fields=access_token`, user)).access_token ?? "")
       if (!token) throw new Error("page_token_unavailable")
@@ -101,6 +114,22 @@ Deno.serve(async (req: Request) => {
           p_patient_texts: texts, p_first: first, p_last: last ?? str(c.updated_time), p_messages: count,
         })
         if (error) { stats.errors.push(`store_failed:${error.message}`); continue }
+        // The chat list does not carry Page labels for this app, so for chats where the
+        // patient typed a number, read that person's labels (Meta adds ad_id.<id> for ad chats).
+        if (Number(phones) > 0 && patient?.id && !labels.some((l) => /^ad_id\.\d+$/.test(l))) {
+          try {
+            const cl = await graph(`${GRAPH}/${encodeURIComponent(String(patient.id))}/custom_labels?fields=page_label_name&limit=100`, token)
+            const more = ((cl.data as Row[] | undefined) ?? []).map((l) => str(l.page_label_name)).filter(Boolean) as string[]
+            if (more.length) {
+              labels.push(...more)
+              const { error: e2 } = await db.rpc("store_page_inbox_chat", {
+                p_conversation_id: String(c.id), p_psid: str(patient?.id), p_name: str(patient?.name), p_labels: labels,
+                p_patient_texts: texts, p_first: first, p_last: last ?? str(c.updated_time), p_messages: count,
+              })
+              if (e2) stats.errors.push(`store_failed:${e2.message}`)
+            }
+          } catch (e) { stats.errors.push(`labels_failed:${String((e as Error).message ?? e).slice(0, 120)}`) }
+        }
         stats.chats++
         if (labels.some((l) => /^ad_id\.\d+$/.test(l))) stats.with_ad++
         if (Number(phones) > 0) stats.with_phone++
