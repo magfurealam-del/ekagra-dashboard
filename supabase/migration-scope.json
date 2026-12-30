@@ -336,6 +336,10 @@
     {
       "file": "20261230200500_mis_automation_receipt_status.sql",
       "sha256": "11bbedf9a1c2b21febe848b078b17e688993d69234e7129d5a06065086262e50"
+    },
+    {
+      "file": "20261230203000_mis_reconciliation_half_minute_dispatch.sql",
+      "sha256": "fd36c037ca948b3b5d0fea445acb53bce7f168acdcd0eebeee9435af9980e6ff"
     }
   ]
 }
