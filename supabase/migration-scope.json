@@ -324,6 +324,10 @@
     {
       "file": "20261229094132_remove_duplicate_indexes.sql",
       "sha256": "7c7858622cc3047a54eb5b6244c1195d3c7ef25c7e05ab316efb310bc7714855"
+    },
+    {
+      "file": "20261230180000_mis_upload_receipt_invoice_progress.sql",
+      "sha256": "281569771cc5f044b71574fc2f701ba1d55405b490cfc120a32c486e0e3706d8"
     }
   ]
 }
