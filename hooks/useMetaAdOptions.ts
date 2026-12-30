@@ -20,9 +20,9 @@ function msUntilNextSixDhaka() {
   return Math.max(1000, next.getTime() - dhaka.getTime())
 }
 
-// Reads the manually-maintained Ad ID list from public.meta_ad_options —
-// managed in Settings > Marketing > Ad ID Options, no connection to the
-// Meta Ads API or the meta_active_ads table.
+// Reads the Ad ID list from public.meta_ad_options. It is managed in
+// Settings > Marketing > Ad ID Options and also filled automatically from
+// the ads that Zernio and the daily Meta read store.
 export function useMetaAdOptions() {
   const { session } = useAuth()
   const [options, setOptions] = useState<MetaAdOption[]>([])
@@ -36,7 +36,7 @@ export function useMetaAdOptions() {
     if (!session) return
 
     let cancelled = false
-    const key = `meta-ad-options:v1:${windowKey()}`
+    const key = `meta-ad-options:v2:${windowKey()}`
 
     async function load() {
       try {
@@ -51,7 +51,7 @@ export function useMetaAdOptions() {
 
       const { data, error } = await supabase
         .from('meta_ad_options')
-        .select('ad_id, campaign_name')
+        .select('ad_id, ad_name, campaign_name, adset_name')
         .order('ad_id')
 
       if (error) {
@@ -59,9 +59,10 @@ export function useMetaAdOptions() {
         return
       }
 
+      // Ad name first so agents can pick by what the ad is called; the number stays searchable.
       const next = (data || []).map((row) => ({
         value: row.ad_id,
-        label: row.campaign_name ? `${row.ad_id} — ${row.campaign_name}` : row.ad_id,
+        label: [row.ad_name, row.campaign_name].filter(Boolean).join(' — ') + ` (${row.ad_id})`,
       }))
       localStorage.setItem(key, JSON.stringify({ windowKey: windowKey(), options: next }))
       if (!cancelled) setOptions(next)

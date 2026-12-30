@@ -368,6 +368,14 @@
     {
       "file": "20261230180000_zernio_ads_history_catchup.sql",
       "sha256": "277a2b5bcf5a3b93bf4c96ef19987f488b92632a2358b383edc608e467063373"
+    },
+    {
+      "file": "20261230190000_messenger_call_list.sql",
+      "sha256": "cf1074e6837aa6e52b49705fb7b1a5d13e7fbf47a35f858b1943ba4216b2eade"
+    },
+    {
+      "file": "20261230191000_meta_ad_options_from_ads.sql",
+      "sha256": "f49828724a6a7aa340eb30a26cc4f068a95d0f299fc65bc9790480c959072ffd"
     }
   ]
 }

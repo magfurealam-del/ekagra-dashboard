@@ -139,6 +139,22 @@ export default function LeadIntakePage() {
     if (profile?.full_name) set('agent_name', profile.full_name)
   }, [profile?.full_name]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // "Add as lead" on the Messenger call list opens this form with the chat's
+  // name, phone and ad filled in. Saving the lead links the chat by phone.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('from') !== 'messenger') return
+    const prefill = window.setTimeout(() => {
+      const p = q.get('phone') || ''
+      if (p) { setPhone(p); set('phone', p) }
+      if (q.get('name')) set('patient_name', q.get('name'))
+      if (q.get('meta_ad_id')) set('meta_ad_id', q.get('meta_ad_id'))
+      set('source_channel', 'Facebook Page / Messenger')
+      set('call_direction', 'Outgoing')
+    }, 0)
+    return () => window.clearTimeout(prefill)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   function showToast(msg: string) {
     setToast(msg)
     setTimeout(() => setToast(''), 3500)
