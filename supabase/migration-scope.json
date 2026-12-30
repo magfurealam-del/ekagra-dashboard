@@ -360,6 +360,10 @@
     {
       "file": "20261230161000_meta_ad_daily_from_zernio.sql",
       "sha256": "d414b16cb27251bd251d3c5b7fb975b636b16c1eb353c8f00a87c1a8e4f6946e"
+    },
+    {
+      "file": "20261230170000_meta_ad_depth_creatives_audience.sql",
+      "sha256": "fff8e539b60ac647838f6cfca082f557149a8fe0541b77be01a1c7e7732c3714"
     }
   ]
 }

@@ -13,7 +13,7 @@ const rec = (v: unknown): Row => v && typeof v === "object" && !Array.isArray(v)
 const str = (v: unknown) => typeof v === "string" && v.trim() ? v : null
 const num = (v: unknown) => typeof v === "number" && Number.isFinite(v) ? v : null
 const API = "https://api.zernio.com/v2"
-const RUN_BUDGET_MS = 110_000
+const RUN_BUDGET_MS = 130_000
 const KIND = "insights"
 
 async function equalSecret(a: string, b: string) {
@@ -152,7 +152,7 @@ Deno.serve(async (req: Request) => {
     }
   })
 
-  // 4. Ad accounts, ads and each ad's results per day (today and the 2 days before, as Meta revises them).
+  // 4. Ad accounts, ads and each ad's results per day (today and the 2 days before, as Meta revises them). Runs once a day.
   await step("ads", async () => {
     const accountsPage = await zernio(`/accounts?category=ads&limit=100`)
     const adAccounts = ((accountsPage.data as Row[] | undefined) ?? []).filter((a) => a.platform === "metaads")
@@ -170,11 +170,11 @@ Deno.serve(async (req: Request) => {
     const { data: bfState } = await db.from("zernio_sync_state").select("next_cursor")
       .eq("sync_kind", "ads_backfill").eq("scope_id", "all").maybeSingle()
     const bfFrom = Math.max(3, Number(bfState?.next_cursor ?? 3) || 3)
-    const bfTo = Math.min(90, bfFrom + 10)
+    const bfTo = 90
     const offsets = [0, 1, 2]
     for (let o = bfFrom; o < bfTo; o++) offsets.push(o)
-    for (const acct of adAccounts) {
-      for (const offset of offsets) {
+    for (const offset of offsets) {
+      for (const acct of adAccounts) {
         const day = dhakaDate(offset)
         let cursor: string | null = null
         do {
@@ -221,19 +221,20 @@ Deno.serve(async (req: Request) => {
           cursor = pag.hasMore ? str(pag.nextCursor) : null
         } while (cursor)
       }
-    }
-    if (bfTo > bfFrom) {
-      await db.from("zernio_sync_state").upsert({ sync_kind: "ads_backfill", scope_id: "all", next_cursor: String(bfTo),
-        ...(bfTo >= 90 ? { last_success_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString() },
-        { onConflict: "sync_kind,scope_id" })
+      // Save history progress after each older day is stored for every account.
+      if (offset >= bfFrom) {
+        await db.from("zernio_sync_state").upsert({ sync_kind: "ads_backfill", scope_id: "all", next_cursor: String(offset + 1),
+          ...(offset + 1 >= bfTo ? { last_success_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString() },
+          { onConflict: "sync_kind,scope_id" })
+      }
     }
   })
 
   // Copy Zernio's ad days into the Meta ad table wherever the daily Meta read hasn't filled them.
-  await step("meta_table", async () => {
+  {
     const { error } = await db.rpc("refresh_meta_ad_daily_from_zernio")
-    if (error) throw new Error(`meta_table_refresh_failed:${error.message}`)
-  })
+    if (error) errors.push(`meta_table_refresh_failed:${error.message}`)
+  }
 
   const done = new Date().toISOString()
   await db.from("zernio_sync_state").upsert({ sync_kind: KIND, scope_id: "_scheduler",
