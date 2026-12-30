@@ -328,6 +328,14 @@
     {
       "file": "20261230180000_mis_upload_receipt_invoice_progress.sql",
       "sha256": "281569771cc5f044b71574fc2f701ba1d55405b490cfc120a32c486e0e3706d8"
+    },
+    {
+      "file": "20261230200000_mis_cloud_intake_pacing.sql",
+      "sha256": "cfa027bd62724e7ec23d02f0fae14369a826c7e63afcc5d9f1ee7e0583b32541"
+    },
+    {
+      "file": "20261230200500_mis_automation_receipt_status.sql",
+      "sha256": "11bbedf9a1c2b21febe848b078b17e688993d69234e7129d5a06065086262e50"
     }
   ]
 }

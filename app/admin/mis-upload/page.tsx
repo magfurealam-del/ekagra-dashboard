@@ -24,6 +24,8 @@ type UploadItem = {
   failedInvoiceCount: number
   supersededInvoiceCount: number
   enqueuePhase: string
+  automaticIntake: boolean
+  cloudPauseReason: string | null
   publicationStage: string
   publicationHoldReason: string | null
 }
@@ -303,7 +305,7 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? 'The staged upload could not be finalized.')
 
-      setStatus(`Upload finalized: ${result.sourceRowCount ?? 0} source rows. ${result.pipeline ? 'Reconciliation queued in chunks.' : 'No reconciliation jobs were queued.'}`)
+      setStatus(`Upload finalized: ${result.sourceRowCount ?? 0} source rows. ${result.automatic ? 'Automatic reconciliation scheduled.' : result.pipeline ? 'Reconciliation queued in chunks.' : 'No reconciliation jobs were queued.'}`)
       await loadUploads()
 
       const detailResponse = await fetch(`/api/admin/mis-uploads/${uploadId}`, { headers, cache: 'no-store' })
@@ -460,11 +462,12 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
                           <div className="space-y-1">
                             <span className="font-semibold text-slate-800">{upload.misProcessedInvoiceCount.toLocaleString()} / {total.toLocaleString()}</span>
                             <div className="text-xs text-slate-500">processed and verified</div>
-                            {upload.enqueuePhase === 'validate' && <div className="text-xs text-amber-700">Invoice validation incomplete</div>}
+                            {upload.enqueuePhase === 'validate' && <div className="text-xs text-amber-700">{upload.automaticIntake ? 'Automatic invoice validation scheduled' : 'Invoice validation incomplete'}</div>}
                             {upload.enqueuePhase === 'queue' && <div className="text-xs text-amber-700">{upload.queuedInvoiceCount.toLocaleString()} queued so far</div>}
                             {upload.enqueuePhase === 'not_started' && upload.state === 'validated' && <div className="text-xs text-amber-700">Not queued</div>}
+                            {upload.cloudPauseReason && <div className="text-xs text-amber-700">Paused: {upload.cloudPauseReason.replaceAll('_', ' ')}. Automatic checks will retry.</div>}
                             {upload.failedInvoiceCount > 0 && <div className="text-xs text-rose-700">{upload.failedInvoiceCount.toLocaleString()} failed</div>}
-                            {upload.state === 'validated' && upload.enqueuePhase !== 'complete' && ingestionEnabled && (
+                            {upload.state === 'validated' && upload.enqueuePhase !== 'complete' && ingestionEnabled && !upload.automaticIntake && (
                               <button type="button" disabled={reviewing === upload.uploadId} onClick={() => void pipelineAction(upload.uploadId, 'enqueue')} className="text-xs font-semibold text-teal-800 underline disabled:opacity-50">
                                 {reviewing === upload.uploadId ? 'Queueing…' : upload.enqueuePhase === 'not_started' ? 'Queue invoices' : 'Resume invoice queue'}
                               </button>
@@ -542,7 +545,7 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
                                   {pipeline.publicationResult?.status === 'failed' && <p role="alert">Downstream refresh failed ({pipeline.publicationResult.code}); the batch is not published.</p>}
                                   {pipeline.failed > 0 && <button disabled={!ingestionEnabled || reviewing === upload.uploadId} onClick={() => void pipelineAction(upload.uploadId, 'retry')} className="font-semibold text-teal-800 underline disabled:opacity-50">Retry failed invoices</button>}
                                 </div>
-                              })() : <button disabled={!ingestionEnabled || reviewing === upload.uploadId || detail.state !== 'validated'} onClick={() => void pipelineAction(upload.uploadId, 'enqueue')} className="font-semibold text-teal-800 underline disabled:opacity-50">{ingestionEnabled ? 'Queue validated invoices' : 'Ingestion activation pending'}</button>}
+                              })() : upload.automaticIntake ? <p className="text-teal-800">Automatic processing is scheduled. This status refreshes while work is pending.</p> : <button disabled={!ingestionEnabled || reviewing === upload.uploadId || detail.state !== 'validated'} onClick={() => void pipelineAction(upload.uploadId, 'enqueue')} className="font-semibold text-teal-800 underline disabled:opacity-50">{ingestionEnabled ? 'Queue validated invoices' : 'Ingestion activation pending'}</button>}
                               {detail.state === 'parsing' && detail.parse?.status === 'parsing' && detail.attemptId && (
                                 <button
                                   type="button"
