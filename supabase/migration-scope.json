@@ -356,6 +356,10 @@
     {
       "file": "20261230160000_meta_ad_performance_tables.sql",
       "sha256": "8171bd7f9523b26de28dd12b45f9cee4e7ace56e263e450ec9dd7b3543dba53e"
+    },
+    {
+      "file": "20261230161000_meta_ad_daily_from_zernio.sql",
+      "sha256": "442d9a94003d70d502497d7b02d476cd0d57fcc8408818b5b933ac011e5900f6"
     }
   ]
 }

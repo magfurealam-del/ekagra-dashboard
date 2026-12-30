@@ -165,8 +165,16 @@ Deno.serve(async (req: Request) => {
       })), { onConflict: "zernio_ad_account_id" })
       if (error) throw new Error("ad_accounts_upsert_failed")
     }
+    // Today and the 2 days before every run, plus up to 10 older days per run
+    // until 90 days of history are stored.
+    const { data: bfState } = await db.from("zernio_sync_state").select("next_cursor")
+      .eq("sync_kind", "ads_backfill").eq("scope_id", "all").maybeSingle()
+    const bfFrom = Math.max(3, Number(bfState?.next_cursor ?? 3) || 3)
+    const bfTo = Math.min(90, bfFrom + 10)
+    const offsets = [0, 1, 2]
+    for (let o = bfFrom; o < bfTo; o++) offsets.push(o)
     for (const acct of adAccounts) {
-      for (const offset of [0, 1, 2]) {
+      for (const offset of offsets) {
         const day = dhakaDate(offset)
         let cursor: string | null = null
         do {
@@ -214,6 +222,17 @@ Deno.serve(async (req: Request) => {
         } while (cursor)
       }
     }
+    if (bfTo > bfFrom) {
+      await db.from("zernio_sync_state").upsert({ sync_kind: "ads_backfill", scope_id: "all", next_cursor: String(bfTo),
+        ...(bfTo >= 90 ? { last_success_at: new Date().toISOString() } : {}), updated_at: new Date().toISOString() },
+        { onConflict: "sync_kind,scope_id" })
+    }
+  })
+
+  // Copy Zernio's ad days into the Meta ad table wherever the daily Meta read hasn't filled them.
+  await step("meta_table", async () => {
+    const { error } = await db.rpc("refresh_meta_ad_daily_from_zernio")
+    if (error) throw new Error(`meta_table_refresh_failed:${error.message}`)
   })
 
   const done = new Date().toISOString()
