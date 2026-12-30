@@ -400,6 +400,14 @@
     {
       "file": "20261230197000_messenger_call_list_known_numbers.sql",
       "sha256": "72dc2e3a75090a4539ea101b9639af45e42584bc70317ad6ca75045a27a0faff"
+    },
+    {
+      "file": "20261230198000_meta_page_inbox_backfill.sql",
+      "sha256": "4428f3f6a5871fe52dedc71b919c7dbc3e00d7c15f4913459ece0531b5c695b9"
+    },
+    {
+      "file": "20261230199000_kick_page_inbox_backfill.sql",
+      "sha256": "065875627e8e1ee3bdf0dfab9ffd2a9fdd49162424a8782afb98327201d5b808"
     }
   ]
 }
