@@ -376,6 +376,14 @@
     {
       "file": "20261230191000_meta_ad_options_from_ads.sql",
       "sha256": "f49828724a6a7aa340eb30a26cc4f068a95d0f299fc65bc9790480c959072ffd"
+    },
+    {
+      "file": "20261230192000_load_meta_ad_entities.sql",
+      "sha256": "e03e0da0a93e01057851566518b708d98fb75b481284a2000b6182e91bc997a9"
+    },
+    {
+      "file": "20261230193000_messenger_call_list_context.sql",
+      "sha256": "00e0376b32314d30289900d3942f11c4be55f05738e4187d662ad0654e69787b"
     }
   ]
 }

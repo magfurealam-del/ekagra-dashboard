@@ -16,7 +16,13 @@ type Row = {
   phone: string | null
   meta_ad_id: string | null
   meta_ad_name: string | null
+  meta_adset_id: string | null
+  meta_adset_name: string | null
+  meta_campaign_id: string | null
   meta_campaign_name: string | null
+  page_labels: string[] | null
+  last_patient_message: string | null
+  recent_messages: { from: 'incoming' | 'outgoing'; at: string; text: string }[] | null
   patient_messages: number
   first_message_at: string | null
   last_patient_message_at: string | null
@@ -80,47 +86,74 @@ export default function CallListPage() {
   const withPhone = visible.filter((r) => r.reason === 'shared_phone')
   const noPhone = visible.filter((r) => r.reason === 'replied_3_plus')
 
-  const table = (list: Row[], phone: boolean) => (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-          <tr>
-            <th className="px-3 py-2">Patient</th>
-            {phone && <th className="px-3 py-2">Phone</th>}
-            <th className="px-3 py-2">Ad</th>
-            <th className="px-3 py-2">Messages</th>
-            <th className="px-3 py-2">Last message</th>
-            <th className="px-3 py-2">Outcome</th>
-            {phone && <th className="px-3 py-2"></th>}
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((r) => (
-            <tr key={r.zernio_conversation_id} className="border-t border-slate-100 align-top">
-              <td className="px-3 py-2 font-medium text-slate-800">{r.participant_name || 'Unknown'}</td>
-              {phone && <td className="px-3 py-2"><a className="text-sky-700 underline" href={`tel:${r.phone}`}>{r.phone}</a></td>}
-              <td className="px-3 py-2 text-slate-600">{r.meta_ad_name || (r.meta_ad_id ? r.meta_ad_id : 'Not from an ad')}</td>
-              <td className="px-3 py-2 text-slate-600">{r.patient_messages}</td>
-              <td className="px-3 py-2 text-slate-600">{when(r.last_patient_message_at)}</td>
-              <td className="px-3 py-2">
-                <select className="input" value={outcomes.some((o) => o.value === r.status) ? r.status : ''}
-                  onChange={(e) => e.target.value && mark(r.zernio_conversation_id, e.target.value)}>
-                  <option value="">Open</option>
-                  {outcomes.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </td>
-              {phone && (
-                <td className="px-3 py-2">
-                  <a className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700" href={leadLink(r)}>Add as lead</a>
-                </td>
+  const copy = (text: string) => { void navigator.clipboard?.writeText(text) }
+
+  const cards = (list: Row[], phone: boolean) => (
+    <div className="space-y-3">
+      {list.map((r) => (
+        <article key={r.zernio_conversation_id} className="rounded-xl border border-slate-200 bg-white p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-base font-semibold text-slate-900">{r.participant_name || 'Unknown'}</p>
+              <p className="text-xs text-slate-500">
+                {r.patient_messages} messages from the patient · last {when(r.last_patient_message_at)} · first {when(r.first_message_at)}
+              </p>
+              {!!r.page_labels?.length && (
+                <p className="mt-1 flex flex-wrap gap-1">
+                  {r.page_labels.filter((l) => !l.startsWith('ad_id.')).map((l) => (
+                    <span key={l} className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{l}</span>
+                  ))}
+                </p>
               )}
-            </tr>
-          ))}
-          {!list.length && (
-            <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-500">Nothing to call right now.</td></tr>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {phone && r.phone && (
+                <a className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-800" href={`tel:${r.phone}`}>{r.phone}</a>
+              )}
+              <select className="input" value={outcomes.some((o) => o.value === r.status) ? r.status : ''}
+                onChange={(e) => e.target.value && mark(r.zernio_conversation_id, e.target.value)}>
+                <option value="">Open</option>
+                {outcomes.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+              </select>
+              {phone && (
+                <a className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700" href={leadLink(r)}>Add as lead</a>
+              )}
+            </div>
+          </div>
+
+          <dl className="mt-3 grid gap-x-4 gap-y-1 rounded-lg bg-slate-50 p-3 text-xs sm:grid-cols-3">
+            {r.meta_ad_id ? (
+              <>
+                <div><dt className="text-slate-500">Ad</dt><dd className="font-medium text-slate-800">{r.meta_ad_name || '—'}</dd>
+                  <dd className="font-mono text-slate-600">{r.meta_ad_id} <button className="text-sky-700 underline" onClick={() => copy(r.meta_ad_id!)}>copy</button></dd></div>
+                <div><dt className="text-slate-500">Ad set</dt><dd className="font-medium text-slate-800">{r.meta_adset_name || '—'}</dd>
+                  <dd className="font-mono text-slate-600">{r.meta_adset_id || ''}</dd></div>
+                <div><dt className="text-slate-500">Campaign</dt><dd className="font-medium text-slate-800">{r.meta_campaign_name || '—'}</dd>
+                  <dd className="font-mono text-slate-600">{r.meta_campaign_id || ''}</dd></div>
+              </>
+            ) : (
+              <div className="text-slate-600">Not from an ad</div>
+            )}
+          </dl>
+
+          {!!r.recent_messages?.length && (
+            <details className="mt-3" open={phone}>
+              <summary className="cursor-pointer text-xs font-medium text-slate-600">
+                Last messages{r.last_patient_message ? `: “${r.last_patient_message.slice(0, 90)}${r.last_patient_message.length > 90 ? '…' : ''}”` : ''}
+              </summary>
+              <ul className="mt-2 space-y-1.5">
+                {r.recent_messages.map((m, i) => (
+                  <li key={i} className={`max-w-[85%] rounded-lg px-3 py-1.5 text-sm ${m.from === 'incoming' ? 'bg-slate-100 text-slate-800' : 'ml-auto bg-sky-50 text-sky-900'}`}>
+                    <span className="block text-[10px] uppercase tracking-wide text-slate-500">{m.from === 'incoming' ? 'Patient' : 'Page'} · {when(m.at)}</span>
+                    {m.text}
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
-        </tbody>
-      </table>
+        </article>
+      ))}
+      {!list.length && <p className="rounded-xl border border-slate-200 bg-white px-3 py-6 text-center text-sm text-slate-500">Nothing to call right now.</p>}
     </div>
   )
 
@@ -143,12 +176,12 @@ export default function CallListPage() {
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
       <section className="space-y-2">
         <h2 className="text-base font-semibold text-slate-800">Shared a phone number ({withPhone.length})</h2>
-        {table(withPhone, true)}
+        {cards(withPhone, true)}
       </section>
       <section className="space-y-2">
         <h2 className="text-base font-semibold text-slate-800">Replied 3 times or more, no phone yet ({noPhone.length})</h2>
-        <p className="text-sm text-slate-600">Reply in the Zernio inbox and ask for their number.</p>
-        {table(noPhone, false)}
+        <p className="text-sm text-slate-600">Reply in the Zernio inbox and ask for their number. Once they share it, the chat moves up to the list above.</p>
+        {cards(noPhone, false)}
       </section>
     </main>
   )
