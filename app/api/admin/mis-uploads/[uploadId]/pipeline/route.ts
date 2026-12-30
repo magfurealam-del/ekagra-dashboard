@@ -20,7 +20,22 @@ export async function GET(request: Request, context: Context) {
   if ('response' in access) return access.response
   const { data, error } = await access.admin.rpc('mis_gateway_status', { p_actor_id: access.actorId, p_upload_id: access.uploadId })
   if (error) return jsonError('Pipeline status unavailable.', 503)
-  return NextResponse.json({ pipeline: data, ingestionEnabled: ingestionEnabled() }, { headers: { 'Cache-Control': 'no-store' } })
+  let pipeline = data
+  if (Number(data?.batchId ?? 0) >= 6) {
+    const { data: daily, error: dailyError } = await access.admin.rpc('get_mis_daily_upload_status', {
+      p_actor_id: access.actorId, p_upload_id: access.uploadId,
+    })
+    if (dailyError && dailyError.code !== 'PGRST202') return jsonError('Daily reconciliation status unavailable.', 503)
+    if (!dailyError) {
+      pipeline = {
+        ...data,
+        published: daily?.published === true,
+        publicationStage: daily?.stage ?? 'waiting',
+        dailyStatus: daily,
+      }
+    }
+  }
+  return NextResponse.json({ pipeline, ingestionEnabled: ingestionEnabled() }, { headers: { 'Cache-Control': 'no-store' } })
 }
 export async function POST(request: Request, context: Context) {
   if (!uploadsEnabled() || !ingestionEnabled()) return jsonError('Canonical ingestion is not enabled.', 409)
@@ -29,6 +44,38 @@ export async function POST(request: Request, context: Context) {
   let action: unknown
   try { ({ action } = await request.json()) } catch { return jsonError('Invalid action.') }
   if (action !== 'enqueue' && action !== 'retry' && action !== 'refresh' && action !== 'force-sync') return jsonError('Invalid action.')
+  if (action === 'enqueue') {
+    // Resume the same bounded validation and queue cursor used by finalization.
+    // The older one-shot enqueue RPC cannot resume an interrupted large upload.
+    let queued: { done?: boolean; batchId?: number; invoiceCount?: number; phase?: string } | null = null
+    for (let chunk = 0; chunk < 512; chunk += 1) {
+      const { data, error } = await access.admin.rpc('enqueue_mis_upload_chunk', {
+        p_actor_id: access.actorId,
+        p_upload_id: access.uploadId,
+        p_chunk_size: 500,
+      })
+      if (error) {
+        const timedOut = error.code === '57014' || /statement timeout|canceling statement/i.test(error.message)
+        return jsonError(
+          error.code === '22023'
+            ? 'Invoice validation failed. Check consistent invoice headers and the 1,000-line limit.'
+            : timedOut
+              ? 'Invoice validation timed out. Saved progress can be resumed with Queue validated invoices.'
+              : 'Invoice queue could not advance. Saved progress can be resumed with Queue validated invoices.',
+          error.code === '22023' ? 422 : 503,
+        )
+      }
+      queued = data
+      if (data?.reason === 'previous_mis_batch_awaiting_verification') {
+        return NextResponse.json({ ...data, message: 'A previous MIS batch must finish downstream verification before this upload can be queued.' }, { status: 202 })
+      }
+      if (data?.done === true) {
+        after(async () => { await kickDrain() })
+        return NextResponse.json({ ...data, message: `${Number(data.invoiceCount ?? 0).toLocaleString()} invoices queued for MIS processing.` }, { status: 202 })
+      }
+    }
+    return NextResponse.json({ ...queued, message: 'Invoice queue is still advancing. Run Queue validated invoices again to continue.' }, { status: 202 })
+  }
   if (action === 'force-sync') {
     const { data: pipeline, error: statusError } = await access.admin.rpc('mis_gateway_status', {
       p_actor_id: access.actorId, p_upload_id: access.uploadId,
@@ -103,8 +150,7 @@ export async function POST(request: Request, context: Context) {
     after(async () => { await kickDrain() })
     return NextResponse.json({ requeued, more, chunkSize: 100 }, { status: 202 })
   }
-  const rpc = action === 'enqueue' ? 'enqueue_mis_upload' : 'request_marketing_reconciliation'
-  const { data, error } = await access.admin.rpc(rpc, {
+  const { data, error } = await access.admin.rpc('request_marketing_reconciliation', {
     p_actor_id: access.actorId, p_upload_id: access.uploadId,
   })
   if (error) return jsonError(error.code === '22023' ? 'Invoice validation failed. Check that each invoice has consistent header fields and at most 1,000 lines.' : 'The pipeline action could not be recorded.', error.code === '22023' ? 422 : 503)

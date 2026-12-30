@@ -1,6 +1,6 @@
 'use client'
 
-import { ChangeEvent, Fragment, ReactNode, useCallback, useEffect, useState } from 'react'
+import { ChangeEvent, Fragment, useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/lib/AuthContext'
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
@@ -16,6 +16,18 @@ type UploadItem = {
   sourceRowCount: number | null
   blankRecordCount: number | null
   validationCount: number
+  sourceInvoiceCount: number | null
+  queuedInvoiceCount: number
+  misProcessedInvoiceCount: number
+  downstreamReconciledInvoiceCount: number
+  pendingInvoiceCount: number
+  failedInvoiceCount: number
+  supersededInvoiceCount: number
+  enqueuePhase: string
+  automaticIntake: boolean
+  cloudPauseReason: string | null
+  publicationStage: string
+  publicationHoldReason: string | null
 }
 
 type Reservation = { attemptId: string; objectKey: string; token: string }
@@ -157,8 +169,6 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
   const [previewError, setPreviewError] = useState('')
   const [pipelines, setPipelines] = useState<Record<string, Pipeline | null>>({})
   const [ingestionEnabled, setIngestionEnabled] = useState(false)
-  const [summaryStatuses, setSummaryStatuses] = useState<Record<string, { published: boolean; completed: number; pending: number; invoices: number; publicationStage: string; fetchedAt: number } | null>>({})
-  const [resuming, setResuming] = useState<string | null>(null)
 
   const authHeaders = useCallback(async (): Promise<Record<string, string>> => {
     const { data: { session: current } } = await supabase.auth.getSession()
@@ -179,6 +189,7 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
       const body = await response.json()
       const uploadList = body.uploads as UploadItem[]
       setUploads(uploadList)
+      setIngestionEnabled(body.ingestionEnabled === true)
       setEnabled(true)
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'Upload history could not be loaded.')
@@ -190,6 +201,20 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
     const timer = window.setTimeout(() => { void loadUploads() }, 0)
     return () => window.clearTimeout(timer)
   }, [session, profile?.id, profile?.role, profile?.is_active, loadUploads])
+
+  useEffect(() => {
+    if (!session || profile?.role !== 'admin' || !profile.is_active) return
+    const hasRecentWork = uploads.some((upload) =>
+      Date.now() - new Date(upload.receivedAt).getTime() < 2 * 24 * 60 * 60 * 1000 &&
+      upload.sourceInvoiceCount !== null &&
+      upload.downstreamReconciledInvoiceCount < upload.sourceInvoiceCount,
+    )
+    if (!hasRecentWork) return
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadUploads()
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [session, profile?.role, profile?.is_active, uploads, loadUploads])
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0] ?? null
@@ -217,18 +242,6 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
       if (!pipelineResponse.ok) throw new Error('Pipeline status is unavailable.')
       const pipelineBody = await pipelineResponse.json()
       setPipelines((current) => ({ ...current, [uploadId]: pipelineBody.pipeline }))
-      const pipeline = pipelineBody.pipeline as Pipeline | null
-      setSummaryStatuses((current) => ({
-        ...current,
-        [uploadId]: pipeline ? {
-          published: pipeline.published,
-          completed: pipeline.completed,
-          pending: pipeline.pending,
-          invoices: pipeline.invoices,
-          publicationStage: pipeline.publicationStage ?? '',
-          fetchedAt: Date.now(),
-        } : null,
-      }))
       setIngestionEnabled(pipelineBody.ingestionEnabled)
     } catch (error) {
       setReviewError(error instanceof Error ? error.message : 'Review details could not be loaded.')
@@ -251,47 +264,14 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
       if (!refreshed.ok) throw new Error('Pipeline status is unavailable.')
       const body = await refreshed.json()
       setPipelines(current => ({ ...current, [uploadId]: body.pipeline }))
-      const pipeline = body.pipeline as Pipeline | null
-      setSummaryStatuses(current => ({
-        ...current,
-        [uploadId]: pipeline ? {
-          published: pipeline.published,
-          completed: pipeline.completed,
-          pending: pipeline.pending,
-          invoices: pipeline.invoices,
-          publicationStage: pipeline.publicationStage ?? '',
-          fetchedAt: Date.now(),
-        } : null,
-      }))
       setStatus(action === 'retry'
         ? `Requeued ${Number(result.requeued ?? 0).toLocaleString()} failed invoices in chunks of up to 100${result.more ? '; run retry again for the remaining invoices' : ''}.`
         : result.message ?? 'Queued for reconciliation. Reopen Review to refresh progress.')
+      await loadUploads()
     } catch (error) {
       setReviewError(error instanceof Error ? error.message : 'Pipeline action failed.')
+      setStatus(error instanceof Error ? error.message : 'Pipeline action failed.')
     } finally { setReviewing(null) }
-  }
-
-  async function resumeReconciliation(uploadId: string) {
-    setResuming(uploadId)
-    try {
-      const headers = await authHeaders()
-      const kick = await fetch(`/api/admin/mis-uploads/${uploadId}/pipeline`, {
-        method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'force-sync' }),
-      })
-      const result = await kick.json()
-      if (!kick.ok) throw new Error(result.error ?? 'The sync could not be started.')
-      setStatus(result.message ?? 'Force sync requested. Existing queued work is preserved.')
-      // Re-fetch summary status after kicking off
-      await new Promise(r => setTimeout(r, 1500))
-      const r = await fetch(`/api/admin/mis-uploads/${uploadId}/pipeline`, { headers: await authHeaders(), cache: 'no-store' })
-      if (r.ok) {
-        const { pipeline } = await r.json()
-        if (pipeline) setSummaryStatuses(prev => ({ ...prev, [uploadId]: { published: pipeline.published, completed: pipeline.completed, pending: pipeline.pending, invoices: pipeline.invoices, publicationStage: pipeline.publicationStage ?? '', fetchedAt: Date.now() } }))
-      }
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'The force sync could not be started.')
-    }
-    finally { setResuming(null) }
   }
 
   async function compareCandidates(uploadId: string) {
@@ -325,7 +305,7 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
       const result = await response.json()
       if (!response.ok) throw new Error(result.error ?? 'The staged upload could not be finalized.')
 
-      setStatus(`Upload finalized: ${result.sourceRowCount ?? 0} source rows. ${result.pipeline ? 'Reconciliation queued in chunks.' : 'No reconciliation jobs were queued.'}`)
+      setStatus(`Upload finalized: ${result.sourceRowCount ?? 0} source rows. ${result.automatic ? 'Automatic reconciliation scheduled.' : result.pipeline ? 'Reconciliation queued in chunks.' : 'No reconciliation jobs were queued.'}`)
       await loadUploads()
 
       const detailResponse = await fetch(`/api/admin/mis-uploads/${uploadId}`, { headers, cache: 'no-store' })
@@ -339,17 +319,6 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
         const body = await pipelineResponse.json()
         const pipeline = body.pipeline as Pipeline | null
         setPipelines(current => ({ ...current, [uploadId]: pipeline }))
-        setSummaryStatuses(current => ({
-          ...current,
-          [uploadId]: pipeline ? {
-            published: pipeline.published,
-            completed: pipeline.completed,
-            pending: pipeline.pending,
-            invoices: pipeline.invoices,
-            publicationStage: pipeline.publicationStage ?? '',
-            fetchedAt: Date.now(),
-          } : null,
-        }))
       }
     } catch (error) {
       setReviewError(error instanceof Error ? error.message : 'The staged upload could not be finalized.')
@@ -464,15 +433,16 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="border-b border-slate-200 px-6 py-4">
           <h2 className="text-lg font-semibold text-slate-900">Recent source receipts</h2>
-          <p className="mt-1 text-sm text-slate-500">Source history and staging status. Patient details are not displayed here.</p>
+          <p className="mt-1 text-sm text-slate-500">Distinct invoices, verified MIS processing, and finance and dashboard publication. Patient details are not displayed here.</p>
+          <button type="button" onClick={() => void loadUploads()} className="mt-2 text-sm font-semibold text-teal-800 underline">Refresh counts</button>
         </div>
         {uploads.length === 0 ? (
           <p className="p-6 text-sm text-slate-500">No uploads to show, or intake is not enabled yet.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full min-w-[980px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                <tr><th className="px-6 py-3">File</th><th className="px-6 py-3">Received</th><th className="px-6 py-3">Rows</th><th className="px-6 py-3">Review items</th><th className="px-6 py-3">State</th><th className="px-6 py-3">MIS tables</th><th className="px-6 py-3">Downstream</th><th className="px-6 py-3">Details</th></tr>
+                <tr><th className="px-6 py-3">File</th><th className="px-6 py-3">Received</th><th className="px-6 py-3">Rows</th><th className="px-6 py-3">Invoices</th><th className="px-6 py-3">Review items</th><th className="px-6 py-3">State</th><th className="px-6 py-3">MIS tables</th><th className="px-6 py-3">Downstream</th><th className="px-6 py-3">Details</th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {uploads.map((upload) => (
@@ -480,36 +450,26 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
                   <tr>
                     <td className="px-6 py-4 font-medium text-slate-800">{upload.fileName}<div className="mt-1 text-xs text-slate-500">{readableBytes(upload.byteCount)}</div></td>
                     <td className="px-6 py-4 text-slate-600">{new Date(upload.receivedAt).toLocaleString()}</td>
-                    <td className="px-6 py-4 text-slate-600">{upload.sourceRowCount ?? '—'}</td>
+                    <td className="px-6 py-4 text-slate-600">{upload.sourceRowCount?.toLocaleString() ?? '—'}</td>
+                    <td className="px-6 py-4 font-semibold text-slate-800">{upload.sourceInvoiceCount?.toLocaleString() ?? '—'}</td>
                     <td className="px-6 py-4 text-slate-600">{upload.validationCount}</td>
                     <td className="px-6 py-4"><span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold capitalize text-teal-800">{upload.state}</span></td>
                     <td className="px-6 py-4">
                       {(() => {
-                        const s = summaryStatuses[upload.uploadId]
-                        if (s === undefined) return (
-                          <div className="space-y-1">
-                            <span className="block text-xs text-slate-400">Open Review for status</span>
-                            {upload.state === 'validated' && (
-                              <button type="button" disabled={resuming === upload.uploadId} onClick={() => void resumeReconciliation(upload.uploadId)} className="text-[11px] font-semibold text-teal-700 underline disabled:opacity-50">
-                                {resuming === upload.uploadId ? 'Requesting…' : 'Force sync'}
-                              </button>
-                            )}
-                          </div>
-                        )
-                        if (s === null) return <span className="text-xs text-slate-400">—</span>
-                        const timeLabel = s.fetchedAt ? new Date(s.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null
-                        let badge: ReactNode
-                        if (s.published) badge = <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Updated</span>
-                        else if (s.invoices === 0) badge = <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500">Not queued</span>
-                        else if (s.pending > 0) badge = <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">{s.completed}/{s.invoices} done</span>
-                        else badge = <span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700">Reconciled</span>
+                        const total = upload.sourceInvoiceCount
+                        if (total === null) return <span className="text-xs text-slate-400">Awaiting source rows</span>
                         return (
                           <div className="space-y-1">
-                            {badge}
-                            {timeLabel && <div className="text-[11px] text-slate-400">as of {timeLabel}</div>}
-                            {s.pending > 0 && (
-                              <button type="button" disabled={resuming === upload.uploadId} onClick={() => void resumeReconciliation(upload.uploadId)} className="text-[11px] font-semibold text-teal-700 underline disabled:opacity-50">
-                                {resuming === upload.uploadId ? 'Requesting…' : 'Force sync →'}
+                            <span className="font-semibold text-slate-800">{upload.misProcessedInvoiceCount.toLocaleString()} / {total.toLocaleString()}</span>
+                            <div className="text-xs text-slate-500">processed and verified</div>
+                            {upload.enqueuePhase === 'validate' && <div className="text-xs text-amber-700">{upload.automaticIntake ? 'Automatic invoice validation scheduled' : 'Invoice validation incomplete'}</div>}
+                            {upload.enqueuePhase === 'queue' && <div className="text-xs text-amber-700">{upload.queuedInvoiceCount.toLocaleString()} queued so far</div>}
+                            {upload.enqueuePhase === 'not_started' && upload.state === 'validated' && <div className="text-xs text-amber-700">Not queued</div>}
+                            {upload.cloudPauseReason && <div className="text-xs text-amber-700">Paused: {upload.cloudPauseReason.replaceAll('_', ' ')}. Automatic checks will retry.</div>}
+                            {upload.failedInvoiceCount > 0 && <div className="text-xs text-rose-700">{upload.failedInvoiceCount.toLocaleString()} failed</div>}
+                            {upload.state === 'validated' && upload.enqueuePhase !== 'complete' && ingestionEnabled && !upload.automaticIntake && (
+                              <button type="button" disabled={reviewing === upload.uploadId} onClick={() => void pipelineAction(upload.uploadId, 'enqueue')} className="text-xs font-semibold text-teal-800 underline disabled:opacity-50">
+                                {reviewing === upload.uploadId ? 'Queueing…' : upload.enqueuePhase === 'not_started' ? 'Queue invoices' : 'Resume invoice queue'}
                               </button>
                             )}
                           </div>
@@ -518,14 +478,14 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
                     </td>
                     <td className="px-6 py-4">
                       {(() => {
-                        const s = summaryStatuses[upload.uploadId]
-                        if (s === undefined) return <span className="text-xs text-slate-400">Open Review for status</span>
-                        if (s === null || !s.publicationStage) return <span className="text-xs text-slate-400">—</span>
-                        const stage = s.publicationStage
-                        if (stage === 'complete') return <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Published</span>
-                        if (stage === 'not_started' || stage === 'waiting') return <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500">Waiting</span>
-                        if (stage === 'failed') return <span className="rounded-full bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700">Failed</span>
-                        return <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">{stage.replaceAll('_', ' ')}</span>
+                        const total = upload.sourceInvoiceCount
+                        if (total === null) return <span className="text-xs text-slate-400">Awaiting source rows</span>
+                        const stage = upload.publicationStage
+                        return <div className="space-y-1">
+                          <div className="font-semibold text-slate-800">{upload.downstreamReconciledInvoiceCount.toLocaleString()} / {total.toLocaleString()}</div>
+                          <div className="text-xs text-slate-500">finance and dashboards: {stage.replaceAll('_', ' ')}</div>
+                          {upload.publicationHoldReason && <div className="text-xs text-amber-700">{upload.publicationHoldReason.replaceAll('_', ' ')}</div>}
+                        </div>
                       })()}
                     </td>
                     <td className="px-6 py-4">
@@ -536,21 +496,21 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
                   </tr>
                   {expandedReview === upload.uploadId && (
                     <tr>
-                      <td colSpan={8} className="bg-slate-50 px-6 py-5">
+                      <td colSpan={9} className="bg-slate-50 px-6 py-5">
                         {reviewError && <p role="alert" className="text-sm text-rose-700">{reviewError}</p>}
                         {!reviewError && !reviewDetails[upload.uploadId] && <p className="text-sm text-slate-600">Loading protected review details…</p>}
                         {reviewDetails[upload.uploadId] && (() => {
                           const detail = reviewDetails[upload.uploadId]
                           return (
                             <div className="space-y-4 text-sm">
-                              <p className="text-slate-700">Original source and previous invoice versions are retained. Reconciliation runs continuously after upload; queued does not mean reconciled.</p>
+                              <p className="text-slate-700">Original source and previous invoice versions are retained. Automatic reconciliation resumes when resource checks pass; queued does not mean reconciled.</p>
                               {pipelines[upload.uploadId] ? (() => {
                                 const pipeline = pipelines[upload.uploadId]!
                                 return <div className="space-y-2 rounded-lg border border-teal-200 bg-white p-4">
                                   <p className="font-semibold">{pipeline.published ? 'Reconciled and published' : 'Reconciliation in progress'}</p>
                                   <p>{pipeline.completed} completed · {pipeline.pending} pending · {pipeline.failed} failed · {pipeline.superseded} superseded · {pipeline.invoices} invoices</p>
                                   <p aria-live="polite">Downstream publication: {pipeline.publicationStage.replaceAll('_', ' ')}. Use Refresh sources and reconciliation to load the latest status.</p>
-                                  {(pipeline.pending > 0 || (!pipeline.published && pipeline.failed === 0)) && (
+                                  {!upload.automaticIntake && (pipeline.pending > 0 || (!pipeline.published && pipeline.failed === 0)) && (
                                     <button
                                       type="button"
                                       disabled={!ingestionEnabled || reviewing === upload.uploadId}
@@ -585,7 +545,7 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
                                   {pipeline.publicationResult?.status === 'failed' && <p role="alert">Downstream refresh failed ({pipeline.publicationResult.code}); the batch is not published.</p>}
                                   {pipeline.failed > 0 && <button disabled={!ingestionEnabled || reviewing === upload.uploadId} onClick={() => void pipelineAction(upload.uploadId, 'retry')} className="font-semibold text-teal-800 underline disabled:opacity-50">Retry failed invoices</button>}
                                 </div>
-                              })() : <button disabled={!ingestionEnabled || reviewing === upload.uploadId || detail.state !== 'validated'} onClick={() => void pipelineAction(upload.uploadId, 'enqueue')} className="font-semibold text-teal-800 underline disabled:opacity-50">{ingestionEnabled ? 'Queue validated invoices' : 'Ingestion activation pending'}</button>}
+                              })() : upload.automaticIntake ? <p className="text-teal-800">Automatic processing is scheduled. This status refreshes while work is pending.</p> : <button disabled={!ingestionEnabled || reviewing === upload.uploadId || detail.state !== 'validated'} onClick={() => void pipelineAction(upload.uploadId, 'enqueue')} className="font-semibold text-teal-800 underline disabled:opacity-50">{ingestionEnabled ? 'Queue validated invoices' : 'Ingestion activation pending'}</button>}
                               {detail.state === 'parsing' && detail.parse?.status === 'parsing' && detail.attemptId && (
                                 <button
                                   type="button"

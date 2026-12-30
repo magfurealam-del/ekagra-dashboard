@@ -43,6 +43,22 @@ export async function POST(request: Request, context: RouteContext) {
     )
   }
 
+  const { data: automation, error: automationError } = await access.admin.rpc('get_mis_upload_automation_state', {
+    p_actor_id: access.actorId,
+    p_upload_id: sealed.uploadId,
+  })
+  if (automationError) {
+    return jsonError('The upload was sealed, but its automatic processing status could not be checked. Refresh the receipt shortly.', 503)
+  }
+  if (automation?.automatic && automation?.intakeEnabled) {
+    return NextResponse.json({
+      ...sealed,
+      pipeline: { state: 'scheduled', batchId: null, invoiceCount: null },
+      automatic: true,
+      ingestionEnabled: true,
+    })
+  }
+
   const clean = (review.validationSummary ?? []).length === 0
   let pipeline: { batchId: number; invoiceCount: number; state: string } | null = null
   if (ingestionEnabled() && clean && ['validated', 'staged'].includes(sealed.state)) {
