@@ -324,6 +324,14 @@
     {
       "file": "20261229094132_remove_duplicate_indexes.sql",
       "sha256": "7c7858622cc3047a54eb5b6244c1195d3c7ef25c7e05ab316efb310bc7714855"
+    },
+    {
+      "file": "20261230100000_call_center_meta_conversions.sql",
+      "sha256": "b34d1695a564877229f6e0a1df9b5be815e297d66fd31ca30c0f2c2b4e4ea494"
+    },
+    {
+      "file": "20261230100500_zernio_runtime_secrets_reader.sql",
+      "sha256": "1bf77e0c706965366710f452fdf4822a24eaf7c4c63341b787275a72d8be5f72"
     }
   ]
 }

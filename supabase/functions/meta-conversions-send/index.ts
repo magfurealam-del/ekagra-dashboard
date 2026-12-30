@@ -1,0 +1,148 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts"
+import { createClient } from "@supabase/supabase-js"
+
+// Sends queued call center events (Lead, Schedule, Purchase) to Meta through
+// Zernio's Conversions API. Three modes:
+//   dry_run (default): builds the Zernio payload, sends nothing.
+//   test: sends up to 10 events with a test code (Meta's Test Events tab only).
+//   live: sends for real. Refused unless META_CONVERSIONS_LIVE is "true".
+// Only the hashed phone, the lead id, the event time and the bill amount leave.
+
+type Row = Record<string, unknown>
+const ZERNIO_EVENTS_URL = "https://api.zernio.com/v2/tracking/events"
+const DAY = 86_400
+
+async function equalSecret(a: string, b: string) {
+  const enc = new TextEncoder()
+  const [x, y] = await Promise.all([a, b].map((v) => crypto.subtle.digest("SHA-256", enc.encode(v))))
+  const l = new Uint8Array(x), r = new Uint8Array(y)
+  let d = 0
+  for (let i = 0; i < l.length; i++) d |= l[i] ^ r[i]
+  return d === 0
+}
+
+function maxAgeSeconds(eventName: string) {
+  // Meta takes in-person events up to about 60 days old, others up to 7.
+  return eventName === "Purchase" ? 60 * DAY : 7 * DAY
+}
+
+function toZernioEvent(row: Row, suffix: string) {
+  const eventName = String(row.event_name)
+  const event: Row = {
+    eventName,
+    eventTime: Math.floor(new Date(String(row.event_time)).getTime() / 1000),
+    eventId: String(row.event_id) + suffix,
+    actionSource: String(row.action_source ?? "crm"),
+    user: {
+      phone: String(row.normalized_phone),
+      country: String(row.country ?? "bd"),
+      ...(row.lead_id ? { externalId: `lead-${row.lead_id}` } : {}),
+    },
+  }
+  if (eventName === "Purchase" && row.value != null) {
+    event.value = Number(row.value)
+    event.currency = String(row.currency ?? "BDT")
+    if (row.invoice_id) event.platformData = { order_id: `visit-${row.invoice_id}` }
+  }
+  return event
+}
+
+function masked(event: Row) {
+  const user = event.user as Row
+  const phone = String(user.phone ?? "")
+  return { ...event, user: { ...user, phone: phone.slice(0, 6) + "****" + phone.slice(-2) } }
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return new Response("Method Not Allowed", { status: 405 })
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+  const cronSecret = Deno.env.get("CONVERSIONS_CRON_SECRET") ?? ""
+  const auth = req.headers.get("authorization") ?? ""
+  const allowed = (serviceKey && await equalSecret(auth, `Bearer ${serviceKey}`)) ||
+    (cronSecret && await equalSecret(auth, `Bearer ${cronSecret}`))
+  if (!allowed) return new Response("Unauthorized", { status: 401 })
+
+  const body = await req.json().catch(() => ({})) as Row
+  const mode = ["dry_run", "test", "live"].includes(String(body.mode)) ? String(body.mode) : "dry_run"
+  const limit = Math.max(1, Math.min(mode === "test" ? 10 : 1000, Number(body.limit) || (mode === "test" ? 10 : 1000)))
+
+  const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false } })
+  // Ekagra's Zernio profile, its Meta ad account 700609876173906 in Zernio,
+  // and that account's "Website Visitors" dataset. Ids only, not secrets.
+  const profileId = Deno.env.get("ZERNIO_PROFILE_ID") ?? "6b34a845e2ff0cc76d6659b4"
+  const accountId = Deno.env.get("ZERNIO_META_ACCOUNT_ID") ?? "6b34b0a05bc020363abd0524"
+  const datasetId = Deno.env.get("META_DATASET_ID") ?? "2227070234755112"
+  const apiKey = Deno.env.get("ZERNIO_API_KEY") ?? ""
+
+  if (mode === "live" && Deno.env.get("META_CONVERSIONS_LIVE") !== "true")
+    return Response.json({ status: "refused", reason: "live_sending_not_turned_on" }, { status: 409 })
+  if (mode !== "dry_run" && (!apiKey || !profileId || !accountId || !datasetId))
+    return Response.json({ status: "refused", reason: "zernio_settings_missing",
+      missing: { ZERNIO_API_KEY: !apiKey, ZERNIO_PROFILE_ID: !profileId, ZERNIO_META_ACCOUNT_ID: !accountId, META_DATASET_ID: !datasetId } }, { status: 409 })
+
+  let query = db.from("meta_offline_conversion_queue")
+    .select("id,event_id,event_name,event_time,action_source,normalized_phone,country,value,currency,lead_id,invoice_id,attempts")
+    .eq("source_path", "call_center").eq("destination_route", "crm").eq("excluded", false)
+    .eq("status", "pending").order("event_time", { ascending: true }).limit(limit)
+  if (mode === "test") query = query.is("test_sent_at", null)
+  const { data: rows, error } = await query
+  if (error) return Response.json({ status: "failed", reason: "queue_read_failed" }, { status: 503 })
+
+  const now = Math.floor(Date.now() / 1000)
+  const fresh: Row[] = [], stale: string[] = []
+  for (const row of rows ?? []) {
+    const t = Math.floor(new Date(String(row.event_time)).getTime() / 1000)
+    if (now - t > maxAgeSeconds(String(row.event_name))) stale.push(String(row.id))
+    else fresh.push(row)
+  }
+  if (stale.length && mode !== "dry_run")
+    await db.from("meta_offline_conversion_queue").update({ excluded: true, exclusion_reason: "too_old_for_meta", status: "excluded", updated_at: new Date().toISOString() }).in("id", stale)
+
+  // Test events get their own ids so they never block the real send later.
+  const suffix = mode === "test" ? "-test" : ""
+  const events = fresh.map((row) => toZernioEvent(row, suffix))
+
+  if (mode === "dry_run")
+    return Response.json({ status: "dry_run", would_send: events.length, too_old: stale.length,
+      by_event: events.reduce((m: Row, e) => { m[String(e.eventName)] = (Number(m[String(e.eventName)]) || 0) + 1; return m }, {}),
+      sample: events.slice(0, 3).map(masked) })
+
+  const results: Row[] = []
+  for (let i = 0; i < events.length; i += 500) {
+    const batch = events.slice(i, i + 500)
+    const batchRows = fresh.slice(i, i + 500)
+    const idemSource = new TextEncoder().encode(mode + ":" + batch.map((e) => e.eventId).join(","))
+    const idem = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", idemSource))).map((b) => b.toString(16).padStart(2, "0")).join("")
+    const payload: Row = { profileId, destinations: [{ accountId, destinationId: datasetId }], events: batch, mode: mode === "test" ? "sync" : "async" }
+    if (mode === "test") payload.testCode = String(body.testCode || "ZERNIO_TEST")
+    let ok = false, status = 0, json: Row = {}
+    try {
+      const res = await fetch(ZERNIO_EVENTS_URL, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": idem },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(30_000),
+      })
+      status = res.status
+      json = await res.json().catch(() => ({})) as Row
+      ok = res.ok
+    } catch (_e) {
+      json = { error: "network_error" }
+    }
+    const nowIso = new Date().toISOString()
+    const ids = batchRows.map((r) => String(r.id))
+    if (mode === "test") {
+      await db.from("meta_offline_conversion_queue").update({ test_sent_at: ok ? nowIso : null, zernio_response: json, last_attempt_at: nowIso, updated_at: nowIso }).in("id", ids)
+    } else {
+      for (const r of batchRows) {
+        await db.from("meta_offline_conversion_queue").update({
+          status: ok ? "sent" : "failed", sent_at: ok ? nowIso : null, last_attempt_at: nowIso,
+          attempts: Number(r.attempts ?? 0) + 1, zernio_response: json,
+          error_message: ok ? null : `zernio_${status || "network"}`, updated_at: nowIso,
+        }).eq("id", String(r.id))
+      }
+    }
+    results.push({ count: batch.length, ok, http_status: status, response: json })
+  }
+  return Response.json({ status: mode, sent_batches: results.length, events: events.length, too_old: stale.length, results })
+})
