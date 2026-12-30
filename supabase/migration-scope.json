@@ -336,6 +336,18 @@
     {
       "file": "20261230120000_zernio_inbox_ingestion_and_lead_links.sql",
       "sha256": "7a3585437697628cbf727ae041e31638ac3a6bfb4e727c1ecd383e0fcc41d727"
+    },
+    {
+      "file": "20261230130000_zernio_contacts_labels_metrics.sql",
+      "sha256": "9ff4951d562c73cbfbb0c71d6923338137891e09c9ee97c7e044946d17ef2798"
+    },
+    {
+      "file": "20261230133000_schedule_zernio_syncs.sql",
+      "sha256": "a5e68b4e271397dd9d471564b3c4a325be4267d6c742d855ebaf9273a808a622"
+    },
+    {
+      "file": "20261230140000_meta_queue_exclusions_and_label_ad_ids.sql",
+      "sha256": "d423cac6c5c47b71e3894871071bb25f892c06f4007064d7f8fa60bb200e3686"
     }
   ]
 }

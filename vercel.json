@@ -5,13 +5,6 @@
   "outputDirectory": ".next",
   "installCommand": "npm install",
   "crons": [
-    {
-      "path": "/api/internal/mis-drain",
-      "schedule": "*/3 * * * *"
-    },
-    {
-      "path": "/api/internal/zernio-sync",
-      "schedule": "*/5 * * * *"
-    }
+    { "path": "/api/internal/mis-drain", "schedule": "*/3 * * * *" }
   ]
 }

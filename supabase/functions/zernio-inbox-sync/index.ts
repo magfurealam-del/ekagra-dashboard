@@ -26,14 +26,25 @@ async function equalSecret(a: string, b: string) {
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response("Method Not Allowed", { status: 405 })
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
-  if (!serviceKey || !await equalSecret(req.headers.get("authorization") ?? "", `Bearer ${serviceKey}`))
-    return new Response("Unauthorized", { status: 401 })
+  const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false } })
+  // Full access with the service key; the scheduler's public key runs at most every 2 minutes.
+  const auth = req.headers.get("authorization") ?? ""
+  let allowed = !!serviceKey && await equalSecret(auth, `Bearer ${serviceKey}`)
+  if (!allowed) {
+    const { data: pub } = await db.rpc("zernio_runtime_secret", { p_name: "SUPABASE_PUBLISHABLE_KEY" })
+    if (typeof pub === "string" && pub && await equalSecret(auth, `Bearer ${pub}`)) {
+      const { data: s } = await db.from("zernio_sync_state").select("last_started_at").eq("sync_kind", "inbox").eq("scope_id", "_scheduler").maybeSingle()
+      allowed = !s?.last_started_at || Date.now() - Date.parse(String(s.last_started_at)) > 120_000
+    }
+  }
+  if (!allowed) return new Response("Unauthorized", { status: 401 })
+  const runStart = new Date().toISOString()
+  await db.from("zernio_sync_state").upsert({ sync_kind: "inbox", scope_id: "_scheduler", last_started_at: runStart, updated_at: runStart }, { onConflict: "sync_kind,scope_id" })
   const apiKey = Deno.env.get("ZERNIO_API_KEY") ?? ""
   if (!apiKey) return Response.json({ status: "refused", reason: "zernio_api_key_missing" }, { status: 409 })
 
   const body = await req.json().catch(() => ({})) as Row
   const firstSince = str(body.since) ?? new Date(Date.now() - 14 * 86_400_000).toISOString()
-  const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false } })
   const deadline = Date.now() + RUN_BUDGET_MS
   const stats = { accounts: 0, conversations: 0, messages: 0, errors: [] as string[] }
 
@@ -43,7 +54,7 @@ Deno.serve(async (req: Request) => {
       signal: AbortSignal.timeout(Math.max(1000, Math.min(20_000, deadline - Date.now()))),
     })
     const json = rec(await res.json().catch(() => ({})))
-    if (!res.ok) throw new Error(`zernio_${res.status}_${String(json.code ?? "error")}`)
+    if (!res.ok) throw new Error(`zernio_${res.status}_${String(json.code ?? "error")}_${String(json.param ?? "")}`)
     return json
   }
 
@@ -130,10 +141,10 @@ Deno.serve(async (req: Request) => {
             raw,
             synced_at: new Date().toISOString(),
           }, { onConflict: "zernio_conversation_id" })
-          if (convError) { stats.errors.push("conversation_upsert_failed"); continue }
+          if (convError) { stats.errors.push(`conversation_upsert_failed:${convError.message}`); continue }
           stats.conversations++
 
-          const mq = new URLSearchParams({ limit: "50", sort: "sent-desc", view: "full", accountId })
+          const mq = new URLSearchParams({ limit: "50", sort: "sent-desc", accountId })
           const msgs = (rec(await zernio(`/conversations/${encodeURIComponent(String(c.id))}/messages?${mq}`)).data as Row[] | undefined) ?? []
           const rows = msgs.reverse().map((m) => ({
             zernio_message_id: String(m.id),
@@ -149,11 +160,24 @@ Deno.serve(async (req: Request) => {
             raw: m,
             synced_at: new Date().toISOString(),
           }))
+          // Page labels on a Messenger chat (Meta's own ad_id.* labels are kept but not tagged).
+          if (String(c.platform) === "facebook") {
+            try {
+              const lp = await zernio(`/conversations/${encodeURIComponent(String(c.id))}/labels?accountId=${encodeURIComponent(accountId)}`)
+              const labels = ((lp.data as Row[] | undefined) ?? []).filter((l) => str(l.id) && str(l.name))
+              await db.from("zernio_conversation_labels").delete().eq("zernio_conversation_id", String(c.id))
+              if (labels.length) await db.from("zernio_conversation_labels").upsert(labels.map((l) => ({
+                zernio_conversation_id: String(c.id), label_id: String(l.id), label_name: String(l.name), synced_at: new Date().toISOString(),
+              })), { onConflict: "zernio_conversation_id,label_id" })
+              await db.from("zernio_conversations").update({ page_labels: [...new Set(labels.map((l) => String(l.name)))] })
+                .eq("zernio_conversation_id", String(c.id))
+            } catch (e) { stats.errors.push(`labels_read_failed:${String((e as Error).message ?? e)}`) }
+          }
           if (rows.length) {
             // New messages only: a stored message keeps its tags and lead link.
             const { error: msgError } = await db.from("zernio_messages")
               .upsert(rows, { onConflict: "zernio_message_id", ignoreDuplicates: true })
-            if (msgError) stats.errors.push("messages_upsert_failed")
+            if (msgError) stats.errors.push(`messages_upsert_failed:${msgError.message}`)
             else stats.messages += rows.length
           }
         }
