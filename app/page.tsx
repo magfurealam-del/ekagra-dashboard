@@ -389,6 +389,7 @@ export default function LeadIntakePage() {
       )
       if (error) throw error
 
+      window.dispatchEvent(new Event('ekagra:lead-saved'))
       const savedInfo = (saved ?? {}) as { is_repeat_contact?: boolean; ad_check_status?: string }
       const extra = [
         savedInfo.is_repeat_contact ? 'Saved as a repeat contact: this person had a lead in the last 30 days, so the ad stays with that lead.' : '',
@@ -605,12 +606,18 @@ export default function LeadIntakePage() {
                 <SearchableSelect options={sourceChannelOpts.options} value={form.source_channel} onChange={(v) => set('source_channel', v)} />
               </Field>
           <Field label="Facebook Ad ID">
-            <SearchableSelect
-              options={metaAdOptions}
+            <input
+              className="input font-mono"
+              inputMode="numeric"
+              placeholder="Filled from the Messenger list, or paste the ad number"
               value={form.meta_ad_id}
-              onChange={(v) => set('meta_ad_id', v)}
-              placeholder={metaAdOptions.length ? 'Select ad ID' : 'No ad IDs added yet'}
+              onChange={(e) => set('meta_ad_id', e.target.value.replace(/[^0-9]/g, ''))}
             />
+            {form.meta_ad_id && (
+              <p className="mt-1 text-xs text-slate-500">
+                {metaAdOptions.find((o) => o.value === form.meta_ad_id)?.label.split(' \u2014 ')[0] ?? 'Not in the ad list yet; it is still saved with the lead.'}
+              </p>
+            )}
           </Field>
           <Field label="Ad name from Zernio (paste)">
             <input

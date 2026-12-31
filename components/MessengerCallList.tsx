@@ -31,16 +31,10 @@ export type MessengerCallRow = {
   reason: 'shared_phone' | 'replied_3_plus'
   status: string
   note: string | null
+  in_crm: boolean
+  crm_lead_id: number | null
 }
 
-const outcomes: { value: string; label: string }[] = [
-  { value: 'no_answer', label: 'No answer' },
-  { value: 'call_back', label: 'Call back' },
-  { value: 'not_interested', label: 'Not interested' },
-  { value: 'wrong_number', label: 'Wrong number' },
-  { value: 'skip', label: 'Skip' },
-]
-const closed = new Set(['not_interested', 'wrong_number', 'lead_saved', 'skip'])
 const when = (s: string | null) => s
   ? new Date(s).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   : '—'
@@ -78,15 +72,11 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
     if (!allowed) return
     const t = window.setTimeout(load, 0)
     const every5 = window.setInterval(load, 5 * 60 * 1000)
-    return () => { window.clearTimeout(t); window.clearInterval(every5) }
+    // Lead intake fires this after a save, so the saved person moves to "Added to CRM" at once.
+    window.addEventListener('ekagra:lead-saved', load)
+    return () => { window.clearTimeout(t); window.clearInterval(every5); window.removeEventListener('ekagra:lead-saved', load) }
   }, [allowed, load])
 
-  async function mark(id: string, status: string) {
-    const { error: e } = await supabase.from('messenger_call_list_status')
-      .upsert({ zernio_conversation_id: id, status, updated_at: new Date().toISOString() }, { onConflict: 'zernio_conversation_id' })
-    if (e) setError(e.message)
-    else setRows((all) => all.map((r) => r.zernio_conversation_id === id ? { ...r, status } : r))
-  }
 
   function leadLink(r: MessengerCallRow) {
     const q = new URLSearchParams({ from: 'messenger' })
@@ -98,13 +88,16 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
 
   // Lets Lead intake show how many people are waiting on its "Messenger leads" button.
   useEffect(() => {
-    onCount?.(rows.filter((r) => r.reason === 'shared_phone' && !closed.has(r.status)).length)
+    onCount?.(rows.filter((r) => !r.in_crm).length)
   }, [rows, onCount])
 
   if (!allowed) return embedded ? null : <main className="p-6 text-sm text-slate-600">The call list is for call center staff.</main>
 
-  const visible = rows.filter((r) => showClosed || !closed.has(r.status))
-  const withPhone = visible.filter((r) => r.reason === 'shared_phone')
+  // Open chats (not in the CRM yet) always come first; the ones already added are hidden
+  // unless "Show added to CRM" is ticked.
+  const openRows = rows.filter((r) => !r.in_crm)
+  const addedRows = rows.filter((r) => r.in_crm)
+    .sort((a, b) => (b.last_patient_message_at ?? '').localeCompare(a.last_patient_message_at ?? ''))
 
   const copy = (text: string) => { void navigator.clipboard?.writeText(text) }
 
@@ -139,12 +132,10 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
               {phone && r.phone && (
                 <a className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-800" href={`tel:${r.phone}`}>{r.phone}</a>
               )}
-              <select className="input" value={outcomes.some((o) => o.value === r.status) ? r.status : ''}
-                onChange={(e) => e.target.value && mark(r.zernio_conversation_id, e.target.value)}>
-                <option value="">Open</option>
-                {outcomes.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-              {phone && (
+              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${r.in_crm ? 'bg-teal-100 text-teal-800' : 'bg-sky-100 text-sky-800'}`}>
+                {r.in_crm ? 'Added to CRM' : 'Open'}
+              </span>
+              {phone && !r.in_crm && (
                 onAddLead
                   ? <button type="button" className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700" onClick={() => onAddLead(r)}>Add as lead</button>
                   : <a className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700" href={leadLink(r)}>Add as lead</a>
@@ -168,7 +159,7 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
           </dl>
 
           {!!r.recent_messages?.length && (
-            <details className="mt-3" open={phone}>
+            <details className="mt-3" open={!r.in_crm}>
               <summary className="cursor-pointer text-xs font-medium text-slate-600">
                 Last messages{r.last_patient_message ? `: “${r.last_patient_message.slice(0, 90)}${r.last_patient_message.length > 90 ? '…' : ''}”` : ''}
               </summary>
@@ -193,11 +184,11 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           {!embedded && <h1 className="text-xl font-semibold text-slate-900">Messenger call list</h1>}
-          <p className="text-sm text-slate-600">New patients from Messenger who shared a phone number and have no CRM lead yet, best chats first. It refreshes every 5 minutes. Saving the lead links the chat and its ad automatically.</p>
+          <p className="text-sm text-slate-600">People who shared a phone number on Messenger. Open ones are not in the CRM yet, best chats first. It refreshes every 5 minutes. Saving the lead links the chat and its ad automatically.</p>
         </div>
         <div className="flex items-center gap-3 text-sm">
           <label className="flex items-center gap-2 text-slate-600">
-            <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed
+            <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show added to CRM ({addedRows.length})
           </label>
           <button className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50" onClick={load} disabled={loading}>
             {loading ? 'Loading…' : 'Refresh'}
@@ -206,9 +197,15 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
       </header>
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
       <section className="space-y-2">
-        <h2 className="text-base font-semibold text-slate-800">Shared a phone number ({withPhone.length})</h2>
-        {cards(withPhone, true)}
+        <h2 className="text-base font-semibold text-slate-800">Open ({openRows.length})</h2>
+        {cards(openRows, true)}
       </section>
+      {showClosed && (
+        <section className="space-y-2">
+          <h2 className="text-base font-semibold text-slate-800">Added to CRM in the last 30 days ({addedRows.length})</h2>
+          {cards(addedRows, true)}
+        </section>
+      )}
     </div>
   )
 }

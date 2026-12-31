@@ -448,6 +448,10 @@
     {
       "file": "20261231153000_fast_doctor_booking_directory.sql",
       "sha256": "5607deb9e37cc42029cd048ad9106049ba0f3272c5070664403c1a1f22713278"
+    },
+    {
+      "file": "20261231160000_messenger_list_open_or_added.sql",
+      "sha256": "73689cb45de115dfb91980c5d97f689dc2550b5bad8b3966051db5a953d03dd4"
     }
   ]
 }
