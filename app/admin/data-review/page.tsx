@@ -75,12 +75,13 @@ export default function DataReviewPage() {
   const [picked, setPicked] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const [loaded, setLoaded] = useState(false)
 
   const load = useCallback(async () => {
     setError('')
     const { data, error: e1 } = await supabase.from('crm_reconciliation_review')
       .select('id,kind,lead_id,confidence,status,evidence,proposed').order('id')
-    if (e1) { setError(e1.message); return }
+    if (e1) { setError(`The review list could not be read: ${e1.message}`); setLoaded(true); return }
     const list = (data ?? []) as Review[]
     setRows(list)
     const leadIds = [...new Set(list.map((r) => r.lead_id).filter((n): n is number => !!n))]
@@ -98,7 +99,7 @@ export default function DataReviewPage() {
       const { data: ps } = await supabase.from('patients').select('id,hn,full_name,phone,created_at').in('id', allP.slice(i, i + 200))
       for (const p of (ps ?? []) as Patient[]) pMap[p.id] = p
     }
-    setLeads(leadMap); setPatients(pMap)
+    setLeads(leadMap); setPatients(pMap); setLoaded(true)
   }, [])
 
   useEffect(() => { if (allowed) { const t = window.setTimeout(load, 0); return () => window.clearTimeout(t) } }, [allowed, load])
@@ -156,7 +157,8 @@ export default function DataReviewPage() {
 
     {error && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800" role="alert">{error}</p>}
     {kind === 'duplicates' && <DuplicatePatientsReview showDecided={showDecided} />}
-    {kind !== 'duplicates' && !shown.length && <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Nothing left to check here.</p>}
+    {kind !== 'duplicates' && !loaded && <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600" role="status">Loading the review list…</p>}
+    {kind !== 'duplicates' && loaded && !shown.length && <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Nothing left to check here.</p>}
 
     {kind !== 'duplicates' && <ul className="space-y-3">
       {shown.map((r) => {

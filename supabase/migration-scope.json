@@ -424,6 +424,10 @@
     {
       "file": "20261231124000_patient_duplicate_review.sql",
       "sha256": "50ca499c7b7c44a478358ad33008dd808ad1a156631b3dbe2e747dc51cf8b459"
+    },
+    {
+      "file": "20261231130000_patient_merge.sql",
+      "sha256": "459e3c8f2dc4109b9ef376550da8fb2001ca11cce38686883670fb6272810791"
     }
   ]
 }

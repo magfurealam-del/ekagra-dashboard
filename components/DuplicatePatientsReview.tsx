@@ -29,11 +29,12 @@ export function DuplicatePatientsReview({ showDecided }: { showDecided: boolean 
   const [limit, setLimit] = useState(50)
   const [busy, setBusy] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const [loaded, setLoaded] = useState(false)
 
   const load = useCallback(async () => {
     const { data, error: e } = await supabase.from('patient_duplicate_review')
       .select('id,phone_e164,patient_ids,verdict,keep_patient_id,merge_patient_ids,evidence,status').order('id')
-    if (e) { setError(e.message); return }
+    if (e) { setError(`The list could not be read: ${e.message}`); setLoaded(true); return }
     const list = (data ?? []) as Group[]
     setGroups(list)
     const ids = [...new Set(list.flatMap((g) => g.patient_ids))]
@@ -47,7 +48,7 @@ export function DuplicatePatientsReview({ showDecided }: { showDecided: boolean 
       for (const p of (ps ?? []) as Patient[]) pm[p.id] = p
       for (const r of (inv ?? []) as { patient_id: number }[]) vm[r.patient_id] = (vm[r.patient_id] ?? 0) + 1
     }
-    setPatients(pm); setVisits(vm)
+    setPatients(pm); setVisits(vm); setLoaded(true)
   }, [])
   useEffect(() => { const t = window.setTimeout(load, 0); return () => window.clearTimeout(t) }, [load])
 
@@ -74,7 +75,8 @@ export function DuplicatePatientsReview({ showDecided }: { showDecided: boolean 
         className={`${button} ${verdict === v ? 'border-teal-600 bg-teal-50 text-teal-800' : 'border-slate-300 bg-white text-slate-700'}`}>{label} ({counts[v] ?? 0})</button>)}
     </div>
     {error && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800" role="alert">{error}</p>}
-    {!shown.length && <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Nothing left to check here.</p>}
+    {!loaded && <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600" role="status">Loading patient records…</p>}
+    {loaded && !shown.length && <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Nothing left to check here.</p>}
     <ul className="space-y-3">
       {shown.slice(0, limit).map((g) => {
         const order = g.keep_patient_id ? [g.keep_patient_id, ...g.patient_ids.filter((id) => id !== g.keep_patient_id)] : g.patient_ids
