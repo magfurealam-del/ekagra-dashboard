@@ -161,7 +161,7 @@ export default function AppointmentReviewPage() {
       <p className="text-xs leading-5 text-slate-500">
         No-show score: 60 within 3 days, 50 within a week, 35 within 2 weeks, 20 within 30 days, plus 20 if they haven&apos;t had a first visit, 20 if they had confirmed and 10 if they asked to reschedule.
         Mid-treatment means a visit in the 60 days before the missed one; those patients are marked so the agent opens with their treatment.
-        Cancellation score: 30 to 10 by recency, plus 25 if in treatment, 15 for a follow-up type or 10 for a first consultation, 10 if confirmed, 15 or 8 for a hot or warm chat, minus 10 for two or more cancellations in 30 days.
+        Cancellation score: 30 to 10 by recency, plus 25 if they haven&apos;t had a first visit, 15 for a follow-up type or 10 for a first consultation, 10 if confirmed, 15 or 8 for a hot or warm chat, minus 10 for two or more cancellations in 30 days.
       </p>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="min-w-full divide-y divide-slate-200">
