@@ -33,6 +33,7 @@ export type MessengerCallRow = {
   note: string | null
   in_crm: boolean
   crm_lead_id: number | null
+  status_set_by_hand: boolean
 }
 
 const when = (s: string | null) => s
@@ -78,6 +79,14 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
   }, [allowed, load])
 
 
+  // Agents can close or reopen a person by hand; that choice wins over the automatic one.
+  async function mark(id: string, status: 'open' | 'closed') {
+    setRows((all) => all.map((r) => r.zernio_conversation_id === id ? { ...r, status, status_set_by_hand: true } : r))
+    const { error: e } = await supabase.from('messenger_call_list_status')
+      .upsert({ zernio_conversation_id: id, status, updated_at: new Date().toISOString() }, { onConflict: 'zernio_conversation_id' })
+    if (e) { setError(e.message); void load() }
+  }
+
   function leadLink(r: MessengerCallRow) {
     const q = new URLSearchParams({ from: 'messenger' })
     if (r.phone) q.set('phone', r.phone)
@@ -88,15 +97,15 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
 
   // Lets Lead intake show how many people are waiting on its "Messenger leads" button.
   useEffect(() => {
-    onCount?.(rows.filter((r) => !r.in_crm).length)
+    onCount?.(rows.filter((r) => r.status === 'open').length)
   }, [rows, onCount])
 
   if (!allowed) return embedded ? null : <main className="p-6 text-sm text-slate-600">The call list is for call center staff.</main>
 
   // Open chats (not in the CRM yet) always come first; the ones already added are hidden
   // unless "Show added to CRM" is ticked.
-  const openRows = rows.filter((r) => !r.in_crm)
-  const addedRows = rows.filter((r) => r.in_crm)
+  const openRows = rows.filter((r) => r.status === 'open')
+  const addedRows = rows.filter((r) => r.status !== 'open')
     .sort((a, b) => (b.last_patient_message_at ?? '').localeCompare(a.last_patient_message_at ?? ''))
 
   const copy = (text: string) => { void navigator.clipboard?.writeText(text) }
@@ -132,10 +141,16 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
               {phone && r.phone && (
                 <a className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-800" href={`tel:${r.phone}`}>{r.phone}</a>
               )}
-              <span className={`rounded-full px-3 py-1 text-xs font-semibold ${r.in_crm ? 'bg-teal-100 text-teal-800' : 'bg-sky-100 text-sky-800'}`}>
-                {r.in_crm ? 'Added to CRM' : 'Open'}
-              </span>
-              {phone && !r.in_crm && (
+              {r.in_crm && <span className="rounded-full bg-teal-100 px-2.5 py-1 text-xs font-semibold text-teal-800">In CRM</span>}
+              <div className="inline-flex overflow-hidden rounded-lg border border-slate-300 text-xs font-medium" role="group" aria-label="Open or closed">
+                {(['open', 'closed'] as const).map((v) => (
+                  <button key={v} type="button" onClick={() => r.status !== v && mark(r.zernio_conversation_id, v)}
+                    className={`px-3 py-1.5 ${r.status === v ? (v === 'open' ? 'bg-sky-600 text-white' : 'bg-slate-700 text-white') : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
+                    {v === 'open' ? 'Open' : 'Closed'}
+                  </button>
+                ))}
+              </div>
+              {phone && r.status === 'open' && (
                 onAddLead
                   ? <button type="button" className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700" onClick={() => onAddLead(r)}>Add as lead</button>
                   : <a className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700" href={leadLink(r)}>Add as lead</a>
@@ -159,7 +174,7 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
           </dl>
 
           {!!r.recent_messages?.length && (
-            <details className="mt-3" open={!r.in_crm}>
+            <details className="mt-3" open={r.status === 'open'}>
               <summary className="cursor-pointer text-xs font-medium text-slate-600">
                 Last messages{r.last_patient_message ? `: “${r.last_patient_message.slice(0, 90)}${r.last_patient_message.length > 90 ? '…' : ''}”` : ''}
               </summary>
@@ -184,11 +199,11 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           {!embedded && <h1 className="text-xl font-semibold text-slate-900">Messenger call list</h1>}
-          <p className="text-sm text-slate-600">People who shared a phone number on Messenger. Open ones are not in the CRM yet, best chats first. It refreshes every 5 minutes. Saving the lead links the chat and its ad automatically.</p>
+          <p className="text-sm text-slate-600">People who shared a phone number on Messenger, best chats first. A person closes by itself once they are in the CRM, or an agent can close or reopen them here. It refreshes every 5 minutes. Saving the lead links the chat and its ad automatically.</p>
         </div>
         <div className="flex items-center gap-3 text-sm">
           <label className="flex items-center gap-2 text-slate-600">
-            <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show added to CRM ({addedRows.length})
+            <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /> Show closed ({addedRows.length})
           </label>
           <button className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-slate-700 hover:bg-slate-50" onClick={load} disabled={loading}>
             {loading ? 'Loading…' : 'Refresh'}
@@ -202,7 +217,7 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
       </section>
       {showClosed && (
         <section className="space-y-2">
-          <h2 className="text-base font-semibold text-slate-800">Added to CRM in the last 30 days ({addedRows.length})</h2>
+          <h2 className="text-base font-semibold text-slate-800">Closed ({addedRows.length})</h2>
           {cards(addedRows, true)}
         </section>
       )}

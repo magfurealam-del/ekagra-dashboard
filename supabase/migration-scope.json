@@ -452,6 +452,10 @@
     {
       "file": "20261231160000_messenger_list_open_or_added.sql",
       "sha256": "73689cb45de115dfb91980c5d97f689dc2550b5bad8b3966051db5a953d03dd4"
+    },
+    {
+      "file": "20261231161500_messenger_list_manual_open_closed.sql",
+      "sha256": "fb871d3c6c7bb285b46f9e5e28e37d65f59cabf2a1fc08e1a5f82ad30a33066a"
     }
   ]
 }
