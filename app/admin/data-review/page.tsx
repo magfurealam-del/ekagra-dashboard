@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/lib/AuthContext'
 import { supabase } from '@/lib/supabase'
+import { DuplicatePatientsReview } from '@/components/DuplicatePatientsReview'
 
 // Doubtful matches from the Dec 30 data review (crm_reconciliation_review).
 // An admin picks the right ad or patient for each lead, or rejects the item.
@@ -17,6 +18,7 @@ type Choice = { value: string; title: string; detail: string }
 const kinds = [
   { key: 'lead_ad_match', label: 'Which ad brought the lead' },
   { key: 'lead_patient_link', label: 'Which patient the lead belongs to' },
+  { key: 'duplicates', label: 'Patients sharing a phone' },
 ]
 const confidenceLabel: Record<string, string> = { likely: 'Likely', unsure: 'Unsure', conflict: 'Conflicting' }
 const confidenceStyle: Record<string, string> = {
@@ -134,28 +136,29 @@ export default function DataReviewPage() {
     <header className="space-y-1">
       <h1 className="text-2xl font-semibold">Data review</h1>
       <p className="text-sm text-slate-600">
-        Matches the Dec 30 review was not sure about. Pick the right ad or patient and accept it, or reject the item.
-        Accepting changes the lead and keeps the old value in the change log.
+        Matches the data review was not sure about. For leads, pick the right ad or patient and accept it, or reject the item;
+        accepting changes the lead and keeps the old value in the change log. For patients sharing a phone, approve a merge or keep them apart.
       </p>
     </header>
 
     <div className="flex flex-wrap items-center gap-2">
       {kinds.map((k) => <button key={k.key} onClick={() => setKind(k.key)}
         className={`${button} ${kind === k.key ? 'border-teal-600 bg-teal-50 text-teal-800' : 'border-slate-300 bg-white text-slate-700'}`}>
-        {k.label} ({counts[k.key] ?? 0})
+        {k.label}{k.key === 'duplicates' ? '' : ` (${counts[k.key] ?? 0})`}
       </button>)}
-      <select value={conf} onChange={(e) => setConf(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
+      {kind !== 'duplicates' && <select value={conf} onChange={(e) => setConf(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
         <option value="all">All</option><option value="likely">Likely</option><option value="unsure">Unsure</option><option value="conflict">Conflicting</option>
-      </select>
+      </select>}
       <label className="flex items-center gap-2 text-sm text-slate-600">
         <input type="checkbox" checked={showDecided} onChange={(e) => setShowDecided(e.target.checked)} /> Show decided
       </label>
     </div>
 
     {error && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800" role="alert">{error}</p>}
-    {!shown.length && <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Nothing left to check here.</p>}
+    {kind === 'duplicates' && <DuplicatePatientsReview showDecided={showDecided} />}
+    {kind !== 'duplicates' && !shown.length && <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">Nothing left to check here.</p>}
 
-    <ul className="space-y-3">
+    {kind !== 'duplicates' && <ul className="space-y-3">
       {shown.map((r) => {
         const lead = r.lead_id ? leads[r.lead_id] : undefined
         const linked = lead?.patient_id ? patients[lead.patient_id] : undefined
@@ -193,6 +196,6 @@ export default function DataReviewPage() {
           </div>}
         </li>
       })}
-    </ul>
+    </ul>}
   </main>
 }
