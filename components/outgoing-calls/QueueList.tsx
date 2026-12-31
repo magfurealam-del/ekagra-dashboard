@@ -1,6 +1,6 @@
 'use client'
 
-import { priorityBadges, QUICK_FILTERS, formatQueueDate, daysAgoLabel } from './types'
+import { priorityBadges, QUICK_FILTERS, formatQueueDate, daysAgoLabel, PATIENT_STAGE_LABEL } from './types'
 
 export default function QueueList({
   rows, loading, search, onSearch, quickFilter, onQuickFilter, selectedId, onSelect,
@@ -83,6 +83,17 @@ export default function QueueList({
                       {b.label}
                     </span>
                   ))}
+                  {r.score_priority && (
+                    <span title={r.score_priority.score_reasons || undefined} className="text-[10px] font-semibold rounded px-1.5 py-0.5 bg-teal-600 text-white">
+                      Score {r.score_priority.callback_score}
+                    </span>
+                  )}
+                  {r.score_priority?.patient_stage && PATIENT_STAGE_LABEL[r.score_priority.patient_stage] && (
+                    <span className={`text-[10px] rounded px-1.5 py-0.5 ${PATIENT_STAGE_LABEL[r.score_priority.patient_stage].tone}`}>
+                      {PATIENT_STAGE_LABEL[r.score_priority.patient_stage].label}
+                      {r.score_priority.patient_stage === 'mid_treatment' && r.score_priority.last_visit_date ? ` · last visit ${formatQueueDate(r.score_priority.last_visit_date)}` : ''}
+                    </span>
+                  )}
                   {r.is_overdue && (
                     <span className="text-[10px] rounded px-1.5 py-0.5 bg-red-100 text-red-700">overdue</span>
                   )}

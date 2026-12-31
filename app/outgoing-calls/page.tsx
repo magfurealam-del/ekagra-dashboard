@@ -8,7 +8,7 @@ import SummaryBar from '@/components/outgoing-calls/SummaryBar'
 import QueueList from '@/components/outgoing-calls/QueueList'
 import PatientDetailPanel from '@/components/outgoing-calls/PatientDetailPanel'
 import OutcomePanel from '@/components/outgoing-calls/OutcomePanel'
-import { CATEGORY_LABEL, QUICK_FILTERS, CALL_TYPE_LABEL, callTypeForCategory, isProspectCategory } from '@/components/outgoing-calls/types'
+import { CATEGORY_LABEL, QUICK_FILTERS, CALL_TYPE_LABEL, callTypeForCategory, isProspectCategory, orderWithScorePriority, type ScorePriority } from '@/components/outgoing-calls/types'
 
 function todayDhaka() {
   const now = new Date()
@@ -94,7 +94,7 @@ export default function OutgoingCallsPage() {
   const agentSnapshot = useRef('')
   // Version the cache whenever queue-selection rules change so agents do not
   // remain stuck on a stale daily sheet until the next 6 AM refresh.
-  const cacheKey = `ekagra-outbound-sheet:v6:${outboundWindowKey()}`
+  const cacheKey = `ekagra-outbound-sheet:v7:${outboundWindowKey()}`
 
   async function load(force = false) {
     if (loadInFlight.current) {
@@ -129,7 +129,7 @@ export default function OutgoingCallsPage() {
     // All three queries are independent — run them in parallel so total wait
     // is max(each), not sum(each). Each has its own timeout so a slow metrics
     // query can never freeze the loading spinner.
-    const [queueRes, metricsRes, agentRes] = await parallelFetch([
+    const [queueRes, metricsRes, agentRes, priorityRes] = await parallelFetch([
       {
         work: () =>
           supabase
@@ -164,6 +164,13 @@ export default function OutgoingCallsPage() {
         timeoutMs: 8000,
         retries: 1,
       },
+      {
+        // Today's score-first calls. If this is slow or missing, the sheet
+        // falls back to the usual order; it never blocks the queue.
+        work: () => supabase.rpc('get_outbound_score_priority', { p_date: date }),
+        timeoutMs: 5000,
+        retries: 0,
+      },
     ] as const)
 
     if (!queueRes || queueRes.error) {
@@ -190,7 +197,13 @@ export default function OutgoingCallsPage() {
         ? `Live queue refresh failed. Showing the last saved ${visibleCount} calls; retry when the connection is stable.`
         : 'Could not load the outbound queue. Retry in a moment; no calls were removed.')
     } else {
-      const nextRows = selectBalancedQueue(queueRes.data || [])
+      const priority = new Map<number, ScorePriority>()
+      if (priorityRes && !priorityRes.error && Array.isArray(priorityRes.data)) {
+        for (const p of priorityRes.data as ScorePriority[]) priority.set(Number(p.queue_id), p)
+      }
+      const nextRows = priority.size
+        ? orderWithScorePriority(queueRes.data || [], priority, (rest, limit) => selectBalancedQueue(rest, limit))
+        : selectBalancedQueue(queueRes.data || [])
       const nextMetrics = metricsRes && !metricsRes.error ? metricsRes.data : metricsSnapshot.current
       const nextAgent = agentRes && !agentRes.error ? (agentRes.data as unknown as string) || '' : agentSnapshot.current
       rowSnapshot.current = nextRows
@@ -260,6 +273,7 @@ export default function OutgoingCallsPage() {
         const hay = `${r.patient_name ?? ''} ${r.phone ?? ''} ${r.patient_id ?? ''}`.toLowerCase()
         if (!hay.includes(s)) return false
       }
+      if (quickFilter === 'score_first' && !r.score_priority) return false
       if (qf?.categories && !qf.categories.includes(r.category)) return false
       if (leadTypeFilter !== 'all' && r.category !== leadTypeFilter) return false
       if (callTypeFilter !== 'all' && callTypeForCategory(r.category) !== callTypeFilter) return false
