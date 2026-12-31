@@ -5,21 +5,21 @@ SET LOCAL statement_timeout = '15s';
 ALTER TABLE public.crm_appointments ADD COLUMN visit_outcome_reason text;
 ALTER TABLE public.crm_appointments ADD CONSTRAINT crm_appointments_visit_outcome_reason_valid
   CHECK (visit_outcome_reason IS NULL OR
-    (appointment_status IN ('No-show', 'Cancelled', 'Rescheduled') AND
      visit_outcome_reason IN ('cost', 'travel', 'illness', 'schedule_conflict',
-                              'changed_mind', 'clinic_change', 'other')));
+                              'changed_mind', 'clinic_change', 'other'));
 
 CREATE FUNCTION public.clear_visit_outcome_reason_on_status_change()
 RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
-  IF NEW.appointment_status IS DISTINCT FROM OLD.appointment_status THEN
+  IF NEW.appointment_status IS DISTINCT FROM OLD.appointment_status
+     OR (NEW.visit_verified IS TRUE AND OLD.visit_verified IS DISTINCT FROM TRUE) THEN
     NEW.visit_outcome_reason := NULL;
   END IF;
   RETURN NEW;
 END;
 $$;
 CREATE TRIGGER clear_visit_outcome_reason_on_status_change
-BEFORE UPDATE OF appointment_status ON public.crm_appointments
+BEFORE UPDATE OF appointment_status, visit_verified ON public.crm_appointments
 FOR EACH ROW EXECUTE FUNCTION public.clear_visit_outcome_reason_on_status_change();
 REVOKE ALL ON FUNCTION public.clear_visit_outcome_reason_on_status_change() FROM PUBLIC, anon, authenticated;
 
@@ -35,8 +35,9 @@ BEGIN
   THEN RAISE EXCEPTION 'Choose a listed visit outcome reason' USING ERRCODE='22023'; END IF;
   SELECT * INTO appointment FROM public.crm_appointments WHERE id=p_appointment_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'Appointment not found' USING ERRCODE='P0002'; END IF;
-  IF appointment.appointment_status NOT IN ('No-show','Cancelled','Rescheduled') THEN
-    RAISE EXCEPTION 'A reason can only be recorded for a no-show, cancellation or reschedule' USING ERRCODE='22023';
+  IF appointment.appointment_status NOT IN ('No-show','Cancelled','Rescheduled')
+     AND NOT public.is_mis_no_show_appointment(p_appointment_id) THEN
+    RAISE EXCEPTION 'A reason can only be recorded for a missed, cancelled or rescheduled visit' USING ERRCODE='22023';
   END IF;
   IF appointment.visit_outcome_reason IS NOT DISTINCT FROM p_reason THEN RETURN; END IF;
   UPDATE public.crm_appointments SET visit_outcome_reason=p_reason,
@@ -85,10 +86,135 @@ $$;
 REVOKE ALL ON FUNCTION public.has_mis_visit_proof(bigint) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.has_mis_visit_proof(bigint) TO authenticated;
 
+-- A missed appointment is inferred only after a published MIS batch covers
+-- its date. An explicit staff No-show can be listed earlier. A verified
+-- sibling appointment for the same patient, date and doctor prevents a false
+-- no-show on a cancelled duplicate booking.
+CREATE FUNCTION public.latest_published_mis_date()
+RETURNS date LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public, mis_internal AS $$
+DECLARE covered_through date;
+BEGIN
+  IF auth.uid() IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.user_profiles WHERE id=auth.uid() AND is_active
+      AND role IN ('admin','call_center_agent')
+  ) THEN RAISE EXCEPTION 'Active staff access required' USING ERRCODE='42501'; END IF;
+  SELECT max(data_through) INTO covered_through
+  FROM mis_internal.mis_reconciliation_batches WHERE phase='published';
+  RETURN covered_through;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.latest_published_mis_date() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.latest_published_mis_date() TO authenticated;
+
+CREATE FUNCTION public.is_mis_no_show_appointment(p_appointment_id bigint)
+RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.crm_appointments a
+    WHERE a.id=p_appointment_id
+      AND a.appointment_date < (now() AT TIME ZONE 'Asia/Dhaka')::date
+      AND a.appointment_status <> 'Rescheduled'
+      AND (a.appointment_status='No-show' OR
+           a.appointment_date <= public.latest_published_mis_date())
+      AND NOT public.has_mis_visit_proof(a.id)
+      AND NOT EXISTS (
+        SELECT 1 FROM public.crm_appointments sibling
+        WHERE sibling.id<>a.id AND sibling.patient_id=a.patient_id
+          AND sibling.appointment_date=a.appointment_date
+          AND public.resolve_booking_doctor(sibling.doctor_service)=
+              public.resolve_booking_doctor(a.doctor_service)
+          AND public.has_mis_visit_proof(sibling.id)
+      )
+  );
+$$;
+REVOKE ALL ON FUNCTION public.is_mis_no_show_appointment(bigint) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_mis_no_show_appointment(bigint) TO authenticated;
+
+-- Operational priority, not a predicted probability: recently missed visits
+-- and positive pre-visit contact rise to the top. No clinical or demographic
+-- attributes are used.
+CREATE FUNCTION public.mis_no_show_priority_score(p_appointment_id bigint)
+RETURNS integer LANGUAGE sql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
+  SELECT CASE WHEN days_since <= 3 THEN 60 WHEN days_since <= 7 THEN 50
+              WHEN days_since <= 14 THEN 35 WHEN days_since <= 30 THEN 20 ELSE 10 END
+       + CASE WHEN lower(coalesce(a.confirmation_status,''))='confirmed'
+                   OR EXISTS (SELECT 1 FROM public.appointment_confirmation_calls c
+                              WHERE c.appointment_id=a.id AND c.outcome='confirmed')
+              THEN 20 ELSE 0 END
+       + CASE WHEN EXISTS (SELECT 1 FROM public.appointment_confirmation_calls c
+                          WHERE c.appointment_id=a.id AND c.outcome='wants_reschedule')
+              THEN 10 ELSE 0 END
+  FROM public.crm_appointments a
+  CROSS JOIN LATERAL (SELECT ((now() AT TIME ZONE 'Asia/Dhaka')::date-a.appointment_date) days_since) age
+  WHERE a.id=p_appointment_id AND public.is_mis_no_show_appointment(a.id);
+$$;
+REVOKE ALL ON FUNCTION public.mis_no_show_priority_score(bigint) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.mis_no_show_priority_score(bigint) TO authenticated;
+
+CREATE TABLE public.mis_no_show_followups (
+  appointment_id bigint PRIMARY KEY REFERENCES public.crm_appointments(id) ON DELETE CASCADE,
+  assigned_agent_id uuid REFERENCES public.user_profiles(id),
+  assigned_agent_name text,
+  assigned_by uuid REFERENCES public.user_profiles(id),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.mis_no_show_followups ENABLE ROW LEVEL SECURITY;
+CREATE POLICY staff_read_mis_no_show_followups ON public.mis_no_show_followups
+  FOR SELECT TO authenticated USING ((SELECT public.is_active_staff()));
+REVOKE ALL ON public.mis_no_show_followups FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.mis_no_show_followups TO authenticated;
+
+CREATE FUNCTION public.get_mis_no_show_agents()
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER
+SET search_path = pg_catalog, public AS $$
+DECLARE agents jsonb;
+BEGIN
+  IF auth.uid() IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.user_profiles WHERE id=auth.uid() AND is_active
+      AND role IN ('admin','call_center_agent')
+  ) THEN RAISE EXCEPTION 'Active staff access required' USING ERRCODE='42501'; END IF;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'name',coalesce(nullif(full_name,''),email))
+                    ORDER BY full_name,id),'[]'::jsonb)
+  INTO agents FROM public.user_profiles
+  WHERE is_active AND role='call_center_agent';
+  RETURN agents;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.get_mis_no_show_agents() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_mis_no_show_agents() TO authenticated;
+
+CREATE FUNCTION public.assign_mis_no_show_followup(p_appointment_id bigint, p_agent_id uuid)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, public AS $$
+DECLARE agent_name text;
+BEGIN
+  IF auth.uid() IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.user_profiles WHERE id=auth.uid() AND is_active
+      AND role IN ('admin','call_center_agent')
+  ) THEN RAISE EXCEPTION 'Active staff access required' USING ERRCODE='42501'; END IF;
+  IF NOT public.is_mis_no_show_appointment(p_appointment_id) THEN
+    RAISE EXCEPTION 'Appointment is not on the current no-show list' USING ERRCODE='22023';
+  END IF;
+  IF p_agent_id IS NOT NULL THEN
+    SELECT coalesce(nullif(full_name,''),email) INTO agent_name
+    FROM public.user_profiles WHERE id=p_agent_id AND is_active AND role='call_center_agent';
+    IF NOT FOUND THEN RAISE EXCEPTION 'Choose an active call center agent' USING ERRCODE='22023'; END IF;
+  END IF;
+  INSERT INTO public.mis_no_show_followups(appointment_id,assigned_agent_id,assigned_agent_name,assigned_by)
+  VALUES(p_appointment_id,p_agent_id,agent_name,auth.uid())
+  ON CONFLICT(appointment_id) DO UPDATE SET assigned_agent_id=excluded.assigned_agent_id,
+    assigned_agent_name=excluded.assigned_agent_name,assigned_by=excluded.assigned_by,updated_at=now();
+END;
+$$;
+REVOKE ALL ON FUNCTION public.assign_mis_no_show_followup(bigint,uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.assign_mis_no_show_followup(bigint,uuid) TO authenticated;
+
 -- One row per lead in the intake-date cohort. Appointment states are derived;
 -- staff completion without MIS proof is Pending MIS, never Completed.
 CREATE FUNCTION public.get_lead_visit_funnel(
-  p_start_date date, p_end_date date, p_offset integer DEFAULT 0, p_limit integer DEFAULT 50)
+  p_start_date date, p_end_date date, p_offset integer DEFAULT 0,
+  p_limit integer DEFAULT 50, p_no_show_offset integer DEFAULT 0)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path = public, pg_temp AS $$
 DECLARE result jsonb;
 BEGIN
@@ -97,7 +223,8 @@ BEGIN
       AND role IN ('admin','call_center_agent')
   ) THEN RAISE EXCEPTION 'Active staff access required' USING ERRCODE='42501'; END IF;
   IF p_start_date IS NULL OR p_end_date IS NULL OR p_end_date<p_start_date OR p_end_date-p_start_date>365
-    OR p_offset IS NULL OR p_offset<0 OR p_limit IS NULL OR p_limit<1 OR p_limit>100
+    OR p_offset IS NULL OR p_offset<0 OR p_no_show_offset IS NULL OR p_no_show_offset<0
+    OR p_limit IS NULL OR p_limit<1 OR p_limit>100
   THEN RAISE EXCEPTION 'Choose valid dates and a page size of 1 to 100' USING ERRCODE='22023'; END IF;
 
   WITH cohort AS MATERIALIZED (
@@ -112,18 +239,19 @@ BEGIN
       a.visit_outcome_reason,coalesce(a.mis_proven,false) mis_proven,
       CASE WHEN a.id IS NULL THEN 'No appointment'
         WHEN a.mis_proven THEN 'Completed'
-        WHEN a.appointment_status='No-show' THEN 'No-show'
-        WHEN a.appointment_status='Cancelled' THEN 'Cancelled'
+        WHEN a.mis_no_show THEN 'No-show'
         WHEN a.appointment_status='Rescheduled' THEN 'Rescheduled'
+        WHEN a.appointment_status='Cancelled' THEN 'Cancelled'
         WHEN a.appointment_status='Completed' THEN 'Pending MIS'
         ELSE 'Booked' END visit_state
     FROM cohort l
     LEFT JOIN LATERAL (
       SELECT x.id,x.appointment_date,x.appointment_time,x.doctor_service,
-        x.appointment_status,x.visit_outcome_reason,x.mis_proven
-      FROM (SELECT ca.*,public.has_mis_visit_proof(ca.id) mis_proven
+        x.appointment_status,x.visit_outcome_reason,x.mis_proven,x.mis_no_show
+      FROM (SELECT ca.*,public.has_mis_visit_proof(ca.id) mis_proven,
+                   public.is_mis_no_show_appointment(ca.id) mis_no_show
             FROM public.crm_appointments ca WHERE ca.lead_id=l.id) x
-      ORDER BY x.mis_proven DESC,x.appointment_date DESC NULLS LAST,x.id DESC
+      ORDER BY x.mis_proven DESC,x.mis_no_show DESC,x.appointment_date DESC NULLS LAST,x.id DESC
       LIMIT 1
     ) a ON true
   ), summary AS (
@@ -148,20 +276,52 @@ BEGIN
     ) r(reason)
     WHERE o.visit_state IN ('No appointment','No-show','Cancelled','Rescheduled')
     GROUP BY o.visit_state,coalesce(nullif(r.reason,''),'unrecorded')
+  ), missed_candidates AS MATERIALIZED (
+    SELECT a.id appointment_id,a.lead_id,a.patient_id,a.appointment_date,a.appointment_time,
+      a.doctor_service,a.appointment_status raw_status,a.visit_outcome_reason,
+      coalesce(p.full_name,l.lead_name,'Name not recorded') patient_name,
+      coalesce(nullif(p.phone_e164,''),nullif(p.phone,''),l.phone) phone,
+      f.assigned_agent_id,f.assigned_agent_name,
+      public.mis_no_show_priority_score(a.id) priority_score,
+      ((now() AT TIME ZONE 'Asia/Dhaka')::date-a.appointment_date) days_since,
+      (lower(coalesce(a.confirmation_status,''))='confirmed' OR
+        EXISTS(SELECT 1 FROM public.appointment_confirmation_calls c
+               WHERE c.appointment_id=a.id AND c.outcome='confirmed')) previsit_confirmed,
+      EXISTS(SELECT 1 FROM public.appointment_confirmation_calls c
+             WHERE c.appointment_id=a.id AND c.outcome='wants_reschedule') asked_to_reschedule,
+      CASE WHEN a.appointment_status='No-show' THEN 'Staff recorded No-show'
+           ELSE 'Published MIS covered the date; no verified visit' END classification_basis,
+      row_number() OVER (PARTITION BY coalesce('patient:'||a.patient_id,'lead:'||a.lead_id,'appointment:'||a.id),
+        a.appointment_date,coalesce(public.resolve_booking_doctor(a.doctor_service),a.doctor_service,'')
+        ORDER BY a.id DESC) duplicate_rank
+    FROM public.crm_appointments a
+    LEFT JOIN public.crm_leads l ON l.id=a.lead_id
+    LEFT JOIN public.patients p ON p.id=a.patient_id
+    LEFT JOIN public.mis_no_show_followups f ON f.appointment_id=a.id
+    WHERE a.appointment_date BETWEEN p_start_date AND p_end_date
+      AND public.is_mis_no_show_appointment(a.id)
+  ), missed AS MATERIALIZED (
+    SELECT * FROM missed_candidates WHERE duplicate_rank=1
+  ), missed_page AS (
+    SELECT * FROM missed ORDER BY priority_score DESC,appointment_date DESC,appointment_id DESC
+    LIMIT p_limit OFFSET p_no_show_offset
   ), page AS (
     SELECT * FROM outcomes ORDER BY created_at DESC,lead_id DESC LIMIT p_limit OFFSET p_offset
   )
   SELECT jsonb_build_object(
     'version',1,'read_at',now(),'start_date',p_start_date,'end_date',p_end_date,
+    'mis_covered_through',public.latest_published_mis_date(),
     'summary',(SELECT to_jsonb(s) FROM summary s),
+    'no_show_appointment_count',(SELECT count(*)::integer FROM missed),
+    'no_show_rows',coalesce((SELECT jsonb_agg(to_jsonb(m) ORDER BY m.priority_score DESC,m.appointment_date DESC,m.appointment_id DESC) FROM missed_page m),'[]'::jsonb),
     'reasons',coalesce((SELECT jsonb_agg(to_jsonb(r) ORDER BY r.visit_state,r.lead_count DESC,r.reason_code) FROM reasons r),'[]'::jsonb),
     'rows',coalesce((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.created_at DESC,p.lead_id DESC) FROM page p),'[]'::jsonb)
   ) INTO result;
   RETURN result;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.get_lead_visit_funnel(date,date,integer,integer) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.get_lead_visit_funnel(date,date,integer,integer) TO authenticated;
+REVOKE ALL ON FUNCTION public.get_lead_visit_funnel(date,date,integer,integer,integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_lead_visit_funnel(date,date,integer,integer,integer) TO authenticated;
 
 -- Add the same MIS proof and recorded reason to the call center day sheet.
 CREATE OR REPLACE VIEW public.calendar_appointment_detail WITH (security_invoker=true) AS
@@ -195,7 +355,8 @@ CREATE OR REPLACE VIEW public.calendar_appointment_detail WITH (security_invoker
     COALESCE(p.updated_at, p2.updated_at) AS patient_updated_at,
     dav.conflict_reason AS doctor_availability_conflict,
     ca.visit_outcome_reason,
-    public.has_mis_visit_proof(ca.id) AS mis_visit_proven
+    public.has_mis_visit_proof(ca.id) AS mis_visit_proven,
+    public.is_mis_no_show_appointment(ca.id) AS mis_no_show
    FROM ((((((crm_appointments ca
      LEFT JOIN crm_leads l ON ((l.id = ca.lead_id)))
      LEFT JOIN patients p ON ((p.id = ca.patient_id)))
@@ -388,10 +549,10 @@ BEGIN
     LEFT JOIN booking_counts b ON b.patient_id=a.patient_id AND b.report_date=a.report_date AND b.canonical_doctor=a.canonical_doctor
   ), verified_appointments AS (
     SELECT a.*,CASE WHEN mis_visit_confirmed THEN 'Completed'
+      WHEN lower(raw_status)='rescheduled' THEN 'Rescheduled'
+      WHEN public.is_mis_no_show_appointment(a.appointment_id) THEN 'No-show'
       WHEN lower(raw_status)='completed' THEN 'Pending MIS'
       WHEN lower(raw_status) IN ('booked','scheduled','pending','confirmed') THEN 'Booked'
-      WHEN lower(raw_status)='no-show' THEN 'No-show'
-      WHEN lower(raw_status)='rescheduled' THEN 'Rescheduled'
       WHEN lower(raw_status)='cancelled' THEN 'Cancelled'
       ELSE 'Other' END visit_status
     FROM visit_matches a

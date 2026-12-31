@@ -24,6 +24,9 @@ export type LeadVisitFunnel = {
   read_at: string
   start_date: string
   end_date: string
+  mis_covered_through: string | null
+  no_show_appointment_count: number
+  no_show_rows: NoShowAppointment[]
   summary: {
     total_leads: number
     booked_leads: number
@@ -38,6 +41,29 @@ export type LeadVisitFunnel = {
   reasons: { visit_state: LeadVisitState; reason_code: string; lead_count: number }[]
   rows: LeadVisitRow[]
 }
+
+export type NoShowAppointment = {
+  appointment_id: number
+  lead_id: number | null
+  patient_id: number | null
+  appointment_date: string
+  appointment_time: string | null
+  doctor_service: string | null
+  raw_status: string | null
+  visit_outcome_reason: string | null
+  patient_name: string
+  phone: string | null
+  assigned_agent_id: string | null
+  assigned_agent_name: string | null
+  priority_score: number
+  days_since: number
+  previsit_confirmed: boolean
+  asked_to_reschedule: boolean
+  classification_basis: string
+  duplicate_rank: number
+}
+
+export type CallCenterAgent = { id: string; name: string }
 
 export const VISIT_REASON_OPTIONS = [
   { value: 'cost', label: 'Cost' },

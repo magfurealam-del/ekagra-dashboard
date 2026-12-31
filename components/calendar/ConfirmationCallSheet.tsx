@@ -640,9 +640,10 @@ function AppointmentRow({
           )}
         </div>
         <Attribution by={r.status_updated_by} at={r.status_updated_at} />
-        {r.appointment_status === 'Completed' && !r.mis_visit_proven && <div className="mt-1 text-xs font-medium text-amber-800">Pending MIS proof</div>}
+        {r.mis_no_show && <div className="mt-1 text-xs font-medium text-rose-800">No-show callback list · MIS covered</div>}
+        {r.appointment_status === 'Completed' && !r.mis_visit_proven && !r.mis_no_show && <div className="mt-1 text-xs font-medium text-amber-800">Pending MIS proof</div>}
         {r.mis_visit_proven && <div className="mt-1 text-xs font-medium text-emerald-800">Completed · MIS verified</div>}
-        {['No-show', 'Rescheduled', 'Cancelled'].includes(r.appointment_status) && <label className="mt-2 block text-xs text-slate-600">Why?<select aria-label={`Outcome reason for appointment ${r.appointment_id}`} value={r.visit_outcome_reason || ''} disabled={savingReason} onChange={event => confirmReason(event.target.value)} className="mt-1 block w-full rounded border bg-white px-1 py-1 text-xs"><option value="">Reason not recorded</option>{VISIT_REASON_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}
+        {(r.mis_no_show || ['No-show', 'Rescheduled', 'Cancelled'].includes(r.appointment_status)) && <label className="mt-2 block text-xs text-slate-600">Why?<select aria-label={`Outcome reason for appointment ${r.appointment_id}`} value={r.visit_outcome_reason || ''} disabled={savingReason} onChange={event => confirmReason(event.target.value)} className="mt-1 block w-full rounded border bg-white px-1 py-1 text-xs"><option value="">Reason not recorded</option>{VISIT_REASON_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}
         {r.no_show_risk && (
           <div className="mt-1">
             <span className={`text-xs rounded px-1.5 py-0.5 ${RISK_BADGE[r.no_show_risk]}`}>
