@@ -33,6 +33,7 @@ jobs:
       - run: npm run test:marketing-review
       - run: npm run check:marketing-edge
       - run: npm run test:mis-gateway
+      - run: node scripts/mis-upload/test-authoritative-appointments.mjs
       - run: npm run test:mis-cloud-worker
       - run: npm run check:mis-upload-deploy-scope
       - run: npm audit --audit-level=high
