@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { CATEGORY_LABEL } from './types'
 import { formatWebsiteRequestTime } from '@/lib/website-request-time'
+import PatientContext from '@/components/patient/PatientContext'
 
 function recommendedAction(row: any) {
   switch (row.category) {
@@ -247,6 +248,9 @@ export default function PatientDetailPanel({ row }: { row: any | null }) {
           </div>
         )}
       </div>
+
+      {/* Messages, notes and ad context load on their own and never delay the queries above. */}
+      <PatientContext patientId={row.patient_id ?? null} phone={row.phone ?? null} variant="panel" />
 
       <div>
         <h4 className="text-xs font-semibold text-slate-600 mb-1.5">Original Booking Context</h4>
