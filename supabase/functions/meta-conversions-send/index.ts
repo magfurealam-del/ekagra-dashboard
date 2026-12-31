@@ -139,7 +139,9 @@ Deno.serve(async (req: Request) => {
     const batchRows = fresh.slice(i, i + 500)
     const idemSource = new TextEncoder().encode(mode + ":" + batch.map((e) => e.eventId).join(","))
     const idem = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", idemSource))).map((b) => b.toString(16).padStart(2, "0")).join("")
-    const payload: Row = { profileId, destinations: [{ accountId, destinationId: datasetId }], events: batch, mode: mode === "test" ? "sync" : "async" }
+    // Zernio takes "sync" (up to 50 events, answered at once) or no mode (queued, up to 1,000).
+    const payload: Row = { profileId, destinations: [{ accountId, destinationId: datasetId }], events: batch }
+    if (mode === "test") payload.mode = "sync"
     if (mode === "test") payload.testCode = String(body.testCode || "ZERNIO_TEST")
     let ok = false, status = 0, json: Row = {}
     try {
