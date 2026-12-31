@@ -476,6 +476,10 @@
     {
       "file": "20261231181500_fill_lead_phone_normalized.sql",
       "sha256": "4d2afb930d09abc237011c3a96639d062c47f2a080af2c76bde71e1c0b15cb7b"
+    },
+    {
+      "file": "20261231190000_meta_daily_live_send.sql",
+      "sha256": "fbc8a67eba10b266cca79e747875421125a498308caf0d1207a3a368af71bee6"
     }
   ]
 }

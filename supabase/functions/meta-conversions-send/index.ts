@@ -61,21 +61,22 @@ Deno.serve(async (req: Request) => {
   const body = await req.json().catch(() => ({})) as Row
   let allowed = (serviceKey && await equalSecret(auth, `Bearer ${serviceKey}`)) ||
     (cronSecret && await equalSecret(auth, `Bearer ${cronSecret}`))
-  // A one-time test start: the database writes a request row (only the service role can), and
-  // this call may name it. It is used once, within 15 minutes, and runs only as a test.
-  let requestId = ""
-  if (!allowed && typeof body.request_id === "string" && /^[0-9a-f-]{36}$/.test(body.request_id) && body.mode === "test") {
+  // A one-time start: the database writes a request row (only the service role can), and this
+  // call may name it. It is used once, within 15 minutes, in the mode the row names (test or live).
+  let requestId = "", requestMode = ""
+  if (!allowed && typeof body.request_id === "string" && /^[0-9a-f-]{36}$/.test(body.request_id) &&
+      (body.mode === "test" || body.mode === "live")) {
     const admin = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false } })
     const { data } = await admin.from("meta_conversion_send_requests")
       .update({ used_at: new Date().toISOString() })
-      .eq("id", body.request_id).eq("mode", "test").is("used_at", null)
+      .eq("id", body.request_id).eq("mode", String(body.mode)).is("used_at", null)
       .gte("created_at", new Date(Date.now() - 15 * 60_000).toISOString())
-      .select("id")
-    if (data?.length) { allowed = true; requestId = body.request_id }
+      .select("id,mode")
+    if (data?.length) { allowed = true; requestId = body.request_id; requestMode = String(data[0].mode) }
   }
   if (!allowed) return new Response("Unauthorized", { status: 401 })
 
-  const mode = requestId ? "test" : ["dry_run", "test", "live"].includes(String(body.mode)) ? String(body.mode) : "dry_run"
+  const mode = requestId ? requestMode : ["dry_run", "test", "live"].includes(String(body.mode)) ? String(body.mode) : "dry_run"
   const limit = Math.max(1, Math.min(mode === "test" ? 10 : 1000, Number(body.limit) || (mode === "test" ? 10 : 1000)))
 
   const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false } })
