@@ -84,6 +84,9 @@ begin
   end if;
 
   begin
+    -- Bulk mode: skip the per-row billing and identity rebuilds; the kept record is rebuilt once below,
+    -- and refresh_finance_derived_data() runs once after a batch of merges.
+    perform set_config('app.mis_worker', 'on', true);
     insert into public.patient_merge_archive (review_id, kind, table_schema, table_name, row_data)
     select p_review_id, 'keep_before', 'public', 'patients', to_jsonb(p) from public.patients p where p.id = v_keep;
 
@@ -132,6 +135,11 @@ begin
     from (select id, created_at, source, meta_ad_id from public.crm_leads where patient_id = v_keep
           order by (created_at::date = date '2026-06-25'), created_at, id limit 1) l
     where p.id = v_keep;
+
+    -- Rebuild what the skipped triggers would have rebuilt, once, for the kept record.
+    perform public.refresh_invoice_reconciliation(i.id) from public.invoices i where i.patient_id = v_keep;
+    perform public.rebuild_patient_marketing_attribution(v_keep);
+    perform set_config('app.mis_worker', 'off', true);
 
     update public.patient_duplicate_review set status = 'merged', decided_at = coalesce(decided_at, now()) where id = p_review_id;
     v_result := jsonb_build_object('review_id', p_review_id, 'kept', v_keep, 'merged', to_jsonb(g.merge_patient_ids),
