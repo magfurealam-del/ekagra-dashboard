@@ -24,6 +24,7 @@ type Summary = {
   processedRows: number
   crmLinkedRows: number
   reviewRows: number
+  supersededRows: number
   reviewReasons: Array<{ reason: string; count: number }>
   invalidRows: number
   sourceOnlyAppointments: number
@@ -130,7 +131,7 @@ export default function MysoftAppointmentUpload() {
     {error && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
     {summary && <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
       <p className="font-semibold">Receipt #{summary.id} · {summary.status} · {summary.dateFrom ?? 'Unknown date'} to {summary.dateTo ?? 'Unknown date'}</p>
-      <p className="mt-1">{summary.stagedRows.toLocaleString()} / {summary.expectedRows.toLocaleString()} staged · {summary.processedRows.toLocaleString()} processed · {summary.crmLinkedRows.toLocaleString()} linked to CRM bookings · {summary.sourceOnlyAppointments.toLocaleString()} source-only appointments · {summary.reviewRows.toLocaleString()} rows for review</p>
+      <p className="mt-1">{summary.stagedRows.toLocaleString()} / {summary.expectedRows.toLocaleString()} staged · {summary.processedRows.toLocaleString()} processed · {summary.crmLinkedRows.toLocaleString()} linked to CRM bookings · {summary.sourceOnlyAppointments.toLocaleString()} source-only appointments · {summary.supersededRows.toLocaleString()} superseded by newer uploads · {summary.reviewRows.toLocaleString()} rows for review</p>
       {summary.reviewReasons?.length > 0 && <p className="mt-1 text-xs text-amber-800">Review: {summary.reviewReasons.map(item => `${item.reason.replaceAll('_', ' ')} (${item.count})`).join(' · ')}</p>}
       <p className="mt-1 text-xs text-slate-600">Source-only and review records remain traceable; they are not silently merged with patients or marked MIS completed.</p>
     </div>}
