@@ -464,6 +464,10 @@
     {
       "file": "20261231164500_automation_safety_limits.sql",
       "sha256": "66a27f8bb6edaf0e569276673699e1df9e0a0905e81fb26b0e7b750e96cddde6"
+    },
+    {
+      "file": "20261231170000_meta_send_requests.sql",
+      "sha256": "dae43b73b4141ab5879de89432d8c009b6c4b6e4ea8896bfc3e860d3cb77b36d"
     }
   ]
 }

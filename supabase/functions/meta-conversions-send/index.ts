@@ -58,12 +58,24 @@ Deno.serve(async (req: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
   const cronSecret = Deno.env.get("CONVERSIONS_CRON_SECRET") ?? ""
   const auth = req.headers.get("authorization") ?? ""
-  const allowed = (serviceKey && await equalSecret(auth, `Bearer ${serviceKey}`)) ||
+  const body = await req.json().catch(() => ({})) as Row
+  let allowed = (serviceKey && await equalSecret(auth, `Bearer ${serviceKey}`)) ||
     (cronSecret && await equalSecret(auth, `Bearer ${cronSecret}`))
+  // A one-time test start: the database writes a request row (only the service role can), and
+  // this call may name it. It is used once, within 15 minutes, and runs only as a test.
+  let requestId = ""
+  if (!allowed && typeof body.request_id === "string" && /^[0-9a-f-]{36}$/.test(body.request_id) && body.mode === "test") {
+    const admin = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false } })
+    const { data } = await admin.from("meta_conversion_send_requests")
+      .update({ used_at: new Date().toISOString() })
+      .eq("id", body.request_id).eq("mode", "test").is("used_at", null)
+      .gte("created_at", new Date(Date.now() - 15 * 60_000).toISOString())
+      .select("id")
+    if (data?.length) { allowed = true; requestId = body.request_id }
+  }
   if (!allowed) return new Response("Unauthorized", { status: 401 })
 
-  const body = await req.json().catch(() => ({})) as Row
-  const mode = ["dry_run", "test", "live"].includes(String(body.mode)) ? String(body.mode) : "dry_run"
+  const mode = requestId ? "test" : ["dry_run", "test", "live"].includes(String(body.mode)) ? String(body.mode) : "dry_run"
   const limit = Math.max(1, Math.min(mode === "test" ? 10 : 1000, Number(body.limit) || (mode === "test" ? 10 : 1000)))
 
   const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false } })
@@ -157,5 +169,7 @@ Deno.serve(async (req: Request) => {
     }
     results.push({ count: batch.length, ok, http_status: status, response: json })
   }
-  return Response.json({ status: mode, sent_batches: results.length, events: events.length, too_old: stale.length, results })
+  const summary = { status: mode, sent_batches: results.length, events: events.length, too_old: stale.length, results }
+  if (requestId) await db.from("meta_conversion_send_requests").update({ result: summary }).eq("id", requestId)
+  return Response.json(summary)
 })
