@@ -356,6 +356,10 @@
     {
       "file": "20261231140000_standardized_lead_visit_outcomes.sql",
       "sha256": "937c16e5b8bee1ce67b4140e8f5053520fa0325c97c13bc44afb14e41fb1e70c"
+    },
+    {
+      "file": "20261231150000_mysoft_daily_appointment_reconciliation.sql",
+      "sha256": "63038d1813ffa99c24b2a89bccdae5160dbfba71a204f8e0843e2e95133123da"
     }
   ]
 }

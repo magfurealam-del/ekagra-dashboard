@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/AuthContext'
 import { supabase } from '@/lib/supabase'
 import Link from 'next/link'
 import { Upload as TusUpload } from 'tus-js-client'
+import MysoftAppointmentUpload from '@/components/admin/MysoftAppointmentUpload'
 
 type UploadItem = {
   uploadId: string
@@ -396,6 +397,8 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
           Invoices absent from the file are retained. Original files and previous invoice versions are preserved.
         </p>
       </header>
+
+      <MysoftAppointmentUpload />
 
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-slate-900">Upload source file</h2>
