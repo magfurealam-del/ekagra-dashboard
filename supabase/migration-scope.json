@@ -440,6 +440,10 @@
     {
       "file": "20261231143000_lead_chat_link_check.sql",
       "sha256": "533d6cb19416006e28d41dd2e5ff9cbe9bd51ff32a4a3ed5f4623baf054364b3"
+    },
+    {
+      "file": "20261231150000_daily_lead_ad_attribution.sql",
+      "sha256": "ea34ef50b5dbb36c8771c9c0c1d4ca568104c26049a20d67946c88a4a68c3a6a"
     }
   ]
 }
