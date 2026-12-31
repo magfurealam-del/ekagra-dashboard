@@ -40,7 +40,6 @@ Deno.serve(async (req: Request) => {
     }
   }
   if (!allowed) return new Response("Unauthorized", { status: 401 })
-  if (st?.last_completed_date) return Response.json({ status: "done" })
 
   const started = new Date().toISOString()
   await db.from("zernio_sync_state").upsert({ sync_kind: "page_inbox_backfill", scope_id: "all", last_started_at: started, updated_at: started },
@@ -60,7 +59,7 @@ Deno.serve(async (req: Request) => {
     return json
   }
 
-  try {
+  async function pageToken() {
     // Tolerate a pasted key with spaces, quotes or a leading "Bearer".
     const clean = (v: string) => v.trim().replace(/^['"]|['"]$/g, "").replace(/^Bearer\s+/i, "").trim()
     let token = clean(Deno.env.get("META_PAGE_TOKEN") ?? "")
@@ -78,6 +77,41 @@ Deno.serve(async (req: Request) => {
       if (!token) throw new Error("page_token_unavailable")
     }
 
+    return token
+  }
+
+  // One-time check Magfur asked for on Dec 31: which permissions the Page key has and whether
+  // Page labels can be read. Run by setting zernio_sync_state(page_key_probe).next_cursor = 'run'.
+  // The key goes to Meta in the request body, never in an address; only the results are saved.
+  const { data: pr } = await db.from("zernio_sync_state").select("next_cursor").eq("sync_kind", "page_key_probe").eq("scope_id", "all").maybeSingle()
+  if (pr?.next_cursor === "run") {
+    const out: Row = {}
+    const tryit = async (k: string, f: () => Promise<unknown>) => { try { out[k] = await f() } catch (e) { out[k] = String((e as Error).message ?? e) } }
+    try {
+      const token = await pageToken()
+      await tryit("key", async () => {
+        const body = new URLSearchParams({ method: "GET", input_token: token, fields: "type,scopes,is_valid,expires_at" })
+        const res = await fetch(`${GRAPH}/debug_token`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body })
+        const j = rec(await res.json().catch(() => ({})))
+        const d = rec(j.data)
+        return j.error ? `error ${String(rec(j.error).code)}: ${String(rec(j.error).message ?? "").slice(0, 160)}` : { type: d.type, valid: d.is_valid, expires_at: d.expires_at, scopes: d.scopes }
+      })
+      await tryit("page_labels", async () => ((await graph(`${GRAPH}/${PAGE_ID}/custom_labels?fields=page_label_name&limit=100`, token)).data as Row[] ?? []).length)
+      await tryit("page_ad_labels", async () => ((await graph(`${GRAPH}/${PAGE_ID}/custom_labels?fields=page_label_name&limit=100`, token)).data as Row[] ?? [])
+        .filter((l) => /^ad_id\./.test(String(l.page_label_name))).length)
+      const { data: one } = await db.from("meta_page_inbox_backfill").select("psid").not("psid", "is", null).limit(1).maybeSingle()
+      if (one?.psid) await tryit("person_labels", async () => ((await graph(`${GRAPH}/${one.psid}/custom_labels?fields=page_label_name`, token)).data as Row[] ?? []).length)
+      await tryit("conversation_tags", async () => ((await graph(`${GRAPH}/${PAGE_ID}/conversations?fields=tags&limit=5`, token)).data as Row[] ?? [])
+        .map((c) => ((rec(c.tags).data as Row[] | undefined) ?? []).length))
+    } catch (e) { out.error = String((e as Error).message ?? e) }
+    await db.from("zernio_sync_state").update({ next_cursor: "done", last_error_message: JSON.stringify(out).slice(0, 4000), updated_at: new Date().toISOString() })
+      .eq("sync_kind", "page_key_probe").eq("scope_id", "all")
+    return Response.json({ status: "probe_done" })
+  }
+  if (st?.last_completed_date) return Response.json({ status: "done" })
+
+  try {
+    const token = await pageToken()
     let next: string | null = str(st?.next_cursor)
       ?? `${GRAPH}/${PAGE_ID}/conversations?${new URLSearchParams({ fields: "id,updated_time,participants,tags,messages.limit(100){message,from,created_time}", limit: "25" })}`
     while (next && Date.now() < deadline) {
