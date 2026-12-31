@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/lib/AuthContext'
 import { supabase } from '@/lib/supabase'
+import MatchReview from '@/components/admin/MatchReview'
 
 // Read-only review of the shadow appointment outcomes. Nothing on this page
 // writes to the CRM, the calendar or the live outbound call list. The data is
@@ -57,7 +58,7 @@ export default function AppointmentReviewPage() {
   const [data, setData] = useState<Summary | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState<'calls' | 'confirm' | 'status'>('calls')
+  const [tab, setTab] = useState<'calls' | 'confirm' | 'match' | 'status'>('calls')
   const [kind, setKind] = useState<'all' | 'no_show' | 'cancelled'>('all')
   const [stage, setStage] = useState<'all' | Stage>('all')
   const [onlyCall, setOnlyCall] = useState(true)
@@ -133,7 +134,7 @@ export default function AppointmentReviewPage() {
     </div>
 
     <div role="tablist" className="flex flex-wrap gap-2">
-      {([['calls', 'Call list'], ['confirm', 'Bookings to confirm'], ['status', 'Statuses and checks']] as const).map(([id, label]) =>
+      {([['calls', 'Call list'], ['confirm', 'Bookings to confirm'], ['match', 'Match review'], ['status', 'Statuses and checks']] as const).map(([id, label]) =>
         <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
           className={`rounded-lg border px-4 py-2 text-sm font-medium ${tab === id ? 'border-teal-600 bg-teal-50 text-teal-900' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>{label}</button>)}
     </div>
@@ -210,6 +211,8 @@ export default function AppointmentReviewPage() {
         </table>
       </div>
     </section>}
+
+    {tab === 'match' && <MatchReview />}
 
     {tab === 'status' && <section className="grid gap-6 lg:grid-cols-2">
       <div className="rounded-xl border border-slate-200 bg-white p-5">
