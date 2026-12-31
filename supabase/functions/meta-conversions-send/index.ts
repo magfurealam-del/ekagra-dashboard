@@ -80,13 +80,26 @@ Deno.serve(async (req: Request) => {
     return Response.json({ status: "refused", reason: "zernio_settings_missing",
       missing: { ZERNIO_API_KEY: !apiKey, ZERNIO_PROFILE_ID: !profileId, ZERNIO_META_ACCOUNT_ID: !accountId, META_DATASET_ID: !datasetId } }, { status: 409 })
 
-  let query = db.from("meta_offline_conversion_queue")
-    .select("id,event_id,event_name,event_time,action_source,normalized_phone,country,value,currency,lead_id,invoice_id,attempts")
-    .eq("source_path", "call_center").eq("destination_route", "crm").eq("excluded", false)
-    .eq("status", "pending").order("event_time", { ascending: true }).limit(limit)
-  if (mode === "test") query = query.is("test_sent_at", null)
-  const { data: rows, error } = await query
-  if (error) return Response.json({ status: "failed", reason: "queue_read_failed" }, { status: 503 })
+  const cols = "id,event_id,event_name,event_time,action_source,normalized_phone,country,value,currency,lead_id,invoice_id,attempts"
+  const base = () => db.from("meta_offline_conversion_queue").select(cols)
+    .eq("source_path", "call_center").eq("destination_route", "crm").eq("excluded", false).eq("status", "pending")
+  let rows: Row[] = []
+  if (mode === "test" || body.sample === true) {
+    // A test (or a sample preview) takes the newest events of each kind that Meta still accepts:
+    // 4 leads, 3 bookings, 3 paid visits. Taking the oldest would pick events near Meta's age limit.
+    for (const [name, n] of [["Lead", 4], ["Schedule", 3], ["Purchase", 3]] as const) {
+      const since = new Date(Date.now() - maxAgeSeconds(name) * 1000 + 3600_000).toISOString()
+      let q = base().eq("event_name", name).gte("event_time", since).order("event_time", { ascending: false }).limit(n)
+      if (mode === "test") q = q.is("test_sent_at", null)
+      const { data, error } = await q
+      if (error) return Response.json({ status: "failed", reason: "queue_read_failed" }, { status: 503 })
+      rows.push(...((data ?? []) as Row[]))
+    }
+  } else {
+    const { data, error } = await base().order("event_time", { ascending: true }).limit(limit)
+    if (error) return Response.json({ status: "failed", reason: "queue_read_failed" }, { status: 503 })
+    rows = (data ?? []) as Row[]
+  }
 
   const now = Math.floor(Date.now() / 1000)
   const fresh: Row[] = [], stale: string[] = []
@@ -95,7 +108,7 @@ Deno.serve(async (req: Request) => {
     if (now - t > maxAgeSeconds(String(row.event_name))) stale.push(String(row.id))
     else fresh.push(row)
   }
-  if (stale.length && mode !== "dry_run")
+  if (stale.length && mode === "live")
     await db.from("meta_offline_conversion_queue").update({ excluded: true, exclusion_reason: "too_old_for_meta", status: "excluded", updated_at: new Date().toISOString() }).in("id", stale)
 
   // Test events get their own ids so they never block the real send later.
