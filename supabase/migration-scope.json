@@ -360,6 +360,10 @@
     {
       "file": "20261231150000_mysoft_daily_appointment_reconciliation.sql",
       "sha256": "63038d1813ffa99c24b2a89bccdae5160dbfba71a204f8e0843e2e95133123da"
+    },
+    {
+      "file": "20261231160000_mysoft_latest_upload_wins.sql",
+      "sha256": "4b74dd00f137e6afbff344b638a2db4fd1597977bbaa838b4d20cc699fc22085"
     }
   ]
 }
