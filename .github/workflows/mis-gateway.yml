@@ -35,6 +35,7 @@ jobs:
       - run: npm run test:mis-gateway
       - run: node scripts/mis-upload/test-authoritative-appointments.mjs
       - run: node scripts/mis-upload/test-lead-visit-funnel.mjs
+      - run: node scripts/mysoft/test-daily-import.mjs
       - run: npm run test:mis-cloud-worker
       - run: npm run check:mis-upload-deploy-scope
       - run: npm audit --audit-level=high
