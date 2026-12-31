@@ -416,6 +416,10 @@
     {
       "file": "20261231120000_lead_messenger_first_contact.sql",
       "sha256": "ba4ec3cec08f0eab3864e50ea75c464d064562cec485935ad81fd2d81cef48a3"
+    },
+    {
+      "file": "20261231123000_apply_reconciliation_review.sql",
+      "sha256": "0beeb818c81b568bfc40589d8efd773ad39c7d63a818dc68b0327ddd5305b5c5"
     }
   ]
 }

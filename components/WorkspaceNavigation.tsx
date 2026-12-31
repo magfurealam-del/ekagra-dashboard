@@ -75,6 +75,7 @@ const groups: {
         label: 'Attribution review',
         icon: ShieldCheck,
       },
+      { href: '/admin/data-review', label: 'Data review', icon: ShieldCheck },
       { href: '/admin/meta-conversions', label: 'Meta conversions', icon: Send },
       { href: '/settings', label: 'Settings', icon: Settings },
     ],
