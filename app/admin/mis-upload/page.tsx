@@ -22,6 +22,7 @@ type UploadItem = {
   downstreamReconciledInvoiceCount: number
   pendingInvoiceCount: number
   failedInvoiceCount: number
+  openDownstreamReviewCount: number
   supersededInvoiceCount: number
   enqueuePhase: string
   automaticIntake: boolean
@@ -484,6 +485,7 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
                         return <div className="space-y-1">
                           <div className="font-semibold text-slate-800">{upload.downstreamReconciledInvoiceCount.toLocaleString()} / {total.toLocaleString()}</div>
                           <div className="text-xs text-slate-500">finance and dashboards: {stage.replaceAll('_', ' ')}</div>
+                          {upload.openDownstreamReviewCount > 0 && <div className="text-xs text-amber-700">{upload.openDownstreamReviewCount.toLocaleString()} downstream review item{upload.openDownstreamReviewCount === 1 ? '' : 's'} need staff attention</div>}
                           {upload.publicationHoldReason && <div className="text-xs text-amber-700">{upload.publicationHoldReason.replaceAll('_', ' ')}</div>}
                         </div>
                       })()}
