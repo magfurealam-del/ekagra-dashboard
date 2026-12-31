@@ -428,6 +428,10 @@
     {
       "file": "20261231130000_patient_merge.sql",
       "sha256": "bf24692047efc1323568ea1cb3ff4649bfe15fa6a9a976b28767ca61b006f48e"
+    },
+    {
+      "file": "20261231131500_review_ai_verdict.sql",
+      "sha256": "718f7d43d55f49c5be95c1419717ad94e3ccea960c14ebf8c8cfc306e05a0529"
     }
   ]
 }

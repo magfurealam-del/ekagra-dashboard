@@ -10,7 +10,10 @@ import { DuplicatePatientsReview } from '@/components/DuplicatePatientsReview'
 // Accepting calls decide_reconciliation_review, which applies the value and logs the old one.
 
 type Json = Record<string, unknown>
-type Review = { id: number; kind: string; lead_id: number | null; confidence: string; status: string; evidence: string | null; proposed: Json }
+type Review = {
+  id: number; kind: string; lead_id: number | null; confidence: string; status: string; evidence: string | null; proposed: Json
+  ai_verdict: string | null; ai_ad_id: string | null; ai_confidence: string | null; ai_reasoning: string | null; ai_evidence: Json | null
+}
 type Lead = { id: number; lead_name: string | null; phone: string | null; source: string | null; created_at: string; meta_ad_id: string | null; patient_id: number | null; agent_name: string | null }
 type Patient = { id: number; hn: string | null; full_name: string | null; phone: string | null; created_at: string }
 type Choice = { value: string; title: string; detail: string }
@@ -30,6 +33,10 @@ const day = (s?: string | null) => s
 const arr = (v: unknown) => (Array.isArray(v) ? v : []) as Json[]
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v))
 const button = 'rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50'
+const verdictText: Record<string, string> = { from_ad: 'Came from this ad', not_from_ad: 'Not from these ads', cant_tell: 'Can\u2019t tell' }
+const verdictBox: Record<string, string> = { from_ad: 'border-teal-200 bg-teal-50', not_from_ad: 'border-slate-200 bg-slate-50', cant_tell: 'border-amber-200 bg-amber-50' }
+const evidenceLabel = (k: string) => k.replaceAll('_', ' ')
+const evidenceValue = (v: unknown) => Array.isArray(v) ? (v.length ? v.join(', ') : 'none') : v === true ? 'yes' : v === false ? 'no' : v === null ? 'unknown' : String(v)
 
 function adChoices(r: Review): Choice[] {
   const p = r.proposed
@@ -71,6 +78,8 @@ export default function DataReviewPage() {
   const [patients, setPatients] = useState<Record<number, Patient>>({})
   const [kind, setKind] = useState('lead_ad_match')
   const [conf, setConf] = useState('all')
+  const [verdictFilter, setVerdictFilter] = useState('all')
+  const [adNames, setAdNames] = useState<Record<string, string>>({})
   const [showDecided, setShowDecided] = useState(false)
   const [picked, setPicked] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState<number | null>(null)
@@ -80,10 +89,16 @@ export default function DataReviewPage() {
   const load = useCallback(async () => {
     setError('')
     const { data, error: e1 } = await supabase.from('crm_reconciliation_review')
-      .select('id,kind,lead_id,confidence,status,evidence,proposed').order('id')
+      .select('id,kind,lead_id,confidence,status,evidence,proposed,ai_verdict,ai_ad_id,ai_confidence,ai_reasoning,ai_evidence').order('id')
     if (e1) { setError(`The review list could not be read: ${e1.message}`); setLoaded(true); return }
     const list = (data ?? []) as Review[]
     setRows(list)
+    setPicked((p) => ({ ...Object.fromEntries(list.filter((r) => r.ai_verdict === 'from_ad' && r.ai_ad_id).map((r) => [r.id, String(r.ai_ad_id)])), ...p }))
+    const aiAds = [...new Set(list.map((r) => r.ai_ad_id).filter((x): x is string => !!x))]
+    if (aiAds.length) {
+      const { data: ads } = await supabase.from('meta_ad_options').select('ad_id,ad_name').in('ad_id', aiAds)
+      setAdNames(Object.fromEntries(((ads ?? []) as { ad_id: string; ad_name: string | null }[]).map((a) => [a.ad_id, a.ad_name || `Ad ${a.ad_id}`])))
+    }
     const leadIds = [...new Set(list.map((r) => r.lead_id).filter((n): n is number => !!n))]
     const pIds = [...new Set(list.flatMap(patientIds))]
     const leadMap: Record<number, Lead> = {}
@@ -104,7 +119,7 @@ export default function DataReviewPage() {
 
   useEffect(() => { if (allowed) { const t = window.setTimeout(load, 0); return () => window.clearTimeout(t) } }, [allowed, load])
 
-  const shown = useMemo(() => rows.filter((r) => r.kind === kind && (showDecided || r.status === 'open') && (conf === 'all' || r.confidence === conf)), [rows, kind, conf, showDecided])
+  const shown = useMemo(() => rows.filter((r) => r.kind === kind && (showDecided || r.status === 'open') && (conf === 'all' || r.confidence === conf) && (verdictFilter === 'all' || r.ai_verdict === verdictFilter)), [rows, kind, conf, showDecided, verdictFilter])
   const counts = useMemo(() => Object.fromEntries(kinds.map((k) => [k.key, rows.filter((r) => r.kind === k.key && r.status === 'open').length])), [rows])
 
   async function decide(r: Review, decision: 'accepted' | 'rejected') {
@@ -118,7 +133,12 @@ export default function DataReviewPage() {
   }
 
   function choicesFor(r: Review): Choice[] {
-    if (r.kind === 'lead_ad_match') return adChoices(r)
+    if (r.kind === 'lead_ad_match') {
+      const list = adChoices(r)
+      if (r.ai_ad_id && !list.some((c) => c.value === r.ai_ad_id))
+        list.unshift({ value: r.ai_ad_id, title: adNames[r.ai_ad_id] || `Ad ${r.ai_ad_id}`, detail: 'picked by the review from the patient\u2019s ad clicks' })
+      return list
+    }
     return patientIds(r).map((id) => {
       const p = patients[id]
       const current = Number(r.proposed.current_patient_id) === id
@@ -150,6 +170,9 @@ export default function DataReviewPage() {
       {kind !== 'duplicates' && <select value={conf} onChange={(e) => setConf(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm">
         <option value="all">All</option><option value="likely">Likely</option><option value="unsure">Unsure</option><option value="conflict">Conflicting</option>
       </select>}
+      {kind === 'lead_ad_match' && <select value={verdictFilter} onChange={(e) => setVerdictFilter(e.target.value)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm" aria-label="Review verdict">
+        <option value="all">Any verdict</option><option value="from_ad">Came from the ad</option><option value="not_from_ad">Not from the ads</option><option value="cant_tell">Can\u2019t tell</option>
+      </select>}
       <label className="flex items-center gap-2 text-sm text-slate-600">
         <input type="checkbox" checked={showDecided} onChange={(e) => setShowDecided(e.target.checked)} /> Show decided
       </label>
@@ -179,7 +202,21 @@ export default function DataReviewPage() {
               {done ? (r.status === 'accepted' ? 'Accepted' : 'Rejected') : confidenceLabel[r.confidence] ?? r.confidence}
             </span>
           </div>
-          {r.evidence && <p className="mt-2 text-sm text-slate-700">{r.evidence}</p>}
+          {r.ai_verdict && <div className={`mt-3 rounded-lg border p-3 text-sm ${verdictBox[r.ai_verdict] ?? ''}`}>
+            <p className="font-medium">
+              Review: {verdictText[r.ai_verdict] ?? r.ai_verdict}{r.ai_verdict === 'from_ad' && r.ai_ad_id ? ` \u2014 ${adNames[r.ai_ad_id] || r.ai_ad_id}` : ''}
+              {r.ai_confidence ? <span className="font-normal text-slate-600"> · {r.ai_confidence} confidence</span> : null}
+            </p>
+            {r.ai_reasoning && <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-slate-700">
+              {r.ai_reasoning.split(/\s*\d+\.\s+/).filter(Boolean).map((step, i) => <li key={i}>{step}</li>)}
+            </ol>}
+            {r.ai_evidence && <details className="mt-1 text-slate-600"><summary className="cursor-pointer">Data used</summary>
+              <dl className="mt-1 grid grid-cols-1 gap-x-4 sm:grid-cols-2">{Object.entries(r.ai_evidence).map(([k, v]) =>
+                <div key={k} className="flex gap-2"><dt className="text-slate-500">{evidenceLabel(k)}:</dt><dd>{evidenceValue(v)}</dd></div>)}</dl>
+            </details>}
+            {r.ai_verdict !== 'from_ad' && <p className="mt-1 text-slate-600">Suggested: press Reject, so no ad is added to this lead.</p>}
+          </div>}
+          {r.evidence && <p className="mt-2 text-sm text-slate-500">First pass: {r.evidence}</p>}
           <fieldset className="mt-3 space-y-1.5" disabled={done || busy === r.id}>
             <legend className="sr-only">Options for lead {r.lead_id}</legend>
             {choices.map((c) => <label key={c.value} className="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-2 text-sm hover:bg-slate-50">
