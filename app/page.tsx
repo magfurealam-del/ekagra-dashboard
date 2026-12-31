@@ -144,7 +144,8 @@ export default function LeadIntakePage() {
 
   // A Messenger chat from the call list fills the form with its name, phone and ad.
   // Saving the lead links the chat (and its ad) to the lead by phone.
-  const [showMessenger, setShowMessenger] = useState(true)
+  const [showMessenger, setShowMessenger] = useState(false)
+  const [messengerCount, setMessengerCount] = useState(0)
   function prefillFromMessenger(p: { phone?: string | null; name?: string | null; meta_ad_id?: string | null }) {
     if (p.phone) { setPhone(p.phone); set('phone', p.phone) }
     if (p.name) set('patient_name', p.name)
@@ -547,22 +548,26 @@ export default function LeadIntakePage() {
 
       {/* Sections 2, 3, 4 side by side */}
       {/* New patients from Messenger: chats with no CRM lead yet, best first */}
-      <section className="bg-white rounded-xl border border-sky-200 p-5 space-y-3">
-        <div className="flex items-center justify-between gap-3">
+      {/* Messenger leads open in a side drawer, so the form below is always on screen. */}
+      <button type="button" onClick={() => setShowMessenger(true)}
+        className="fixed bottom-5 right-5 z-30 flex items-center gap-2 rounded-full bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:bg-sky-700">
+        Messenger leads
+        <span className={`rounded-full px-2 py-0.5 text-xs ${messengerCount ? 'bg-white text-sky-700' : 'bg-sky-500 text-white'}`}>{messengerCount}</span>
+      </button>
+      <aside aria-label="New patients from Messenger" aria-hidden={!showMessenger}
+        className={`fixed inset-y-0 right-0 z-40 w-full max-w-xl overflow-y-auto border-l border-slate-200 bg-white p-5 shadow-2xl transition-transform duration-200 ${showMessenger ? 'translate-x-0' : 'translate-x-full'}`}>
+        <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-slate-800">New patients from Messenger</h2>
-          <button type="button" onClick={() => setShowMessenger((v) => !v)}
-            className="border border-slate-300 px-3 py-1.5 rounded-md text-xs text-slate-600 hover:bg-slate-50">
-            {showMessenger ? 'Hide' : 'Show'}
-          </button>
+          <button type="button" onClick={() => setShowMessenger(false)}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50">Close</button>
         </div>
-        {showMessenger && (
-          <MessengerCallList embedded onAddLead={(r) => {
-            prefillFromMessenger({ phone: r.phone, name: r.participant_name, meta_ad_id: r.meta_ad_id })
-            setShowMessenger(false)
-            document.getElementById('lead-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-          }} />
-        )}
-      </section>
+        <MessengerCallList embedded onCount={setMessengerCount} onAddLead={(r) => {
+          prefillFromMessenger({ phone: r.phone, name: r.participant_name, meta_ad_id: r.meta_ad_id })
+          setShowMessenger(false)
+          showToast(`Filled from Messenger: ${r.participant_name || 'chat'}. Paste the ad name from Zernio to double-check.`)
+          document.getElementById('lead-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }} />
+      </aside>
 
       <div id="lead-details" className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start scroll-mt-4">
         {/* Section 2: Lead Details */}

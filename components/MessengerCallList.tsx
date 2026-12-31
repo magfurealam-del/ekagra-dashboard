@@ -53,7 +53,7 @@ const gradeStyle: Record<string, string> = {
 
 // onAddLead: when given (Lead intake), "Add as lead" fills the form on the same
 // page; otherwise it opens Lead intake with the details in the address.
-export default function MessengerCallList({ onAddLead, embedded = false }: { onAddLead?: (r: MessengerCallRow) => void; embedded?: boolean }) {
+export default function MessengerCallList({ onAddLead, onCount, embedded = false }: { onAddLead?: (r: MessengerCallRow) => void; onCount?: (n: number) => void; embedded?: boolean }) {
   const { session, profile } = useAuth()
   const allowed = !!session && !!profile?.is_active && (profile.role === 'admin' || profile.role === 'call_center_agent')
   const [rows, setRows] = useState<MessengerCallRow[]>([])
@@ -95,6 +95,11 @@ export default function MessengerCallList({ onAddLead, embedded = false }: { onA
     if (r.meta_ad_id) q.set('meta_ad_id', r.meta_ad_id)
     return `/?${q}`
   }
+
+  // Lets Lead intake show how many people are waiting on its "Messenger leads" button.
+  useEffect(() => {
+    onCount?.(rows.filter((r) => r.reason === 'shared_phone' && !closed.has(r.status)).length)
+  }, [rows, onCount])
 
   if (!allowed) return embedded ? null : <main className="p-6 text-sm text-slate-600">The call list is for call center staff.</main>
 
