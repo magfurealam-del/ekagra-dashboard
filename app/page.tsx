@@ -437,10 +437,17 @@ export default function LeadIntakePage() {
             <h1 className="text-2xl font-semibold">Lead Intake & Appointment</h1>
             <p className="text-sm text-slate-500">Fast patient intake, booking, and follow-up</p>
           </div>
-          <button type="button" onClick={refreshReferenceData} disabled={refreshingReferenceData}
-            className="border border-slate-300 px-3 py-2 rounded-md text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50">
-            {refreshingReferenceData ? 'Refreshing…' : 'Refresh reference data'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setShowMessenger(true)}
+              className="flex items-center gap-2 rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700">
+              Messenger leads
+              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-sky-700">{messengerCount}</span>
+            </button>
+            <button type="button" onClick={refreshReferenceData} disabled={refreshingReferenceData}
+              className="border border-slate-300 px-3 py-2 rounded-md text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+              {refreshingReferenceData ? 'Refreshing…' : 'Refresh reference data'}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -549,13 +556,9 @@ export default function LeadIntakePage() {
       {/* Sections 2, 3, 4 side by side */}
       {/* New patients from Messenger: chats with no CRM lead yet, best first */}
       {/* Messenger leads open in a side drawer, so the form below is always on screen. */}
-      <button type="button" onClick={() => setShowMessenger(true)}
-        className="fixed bottom-5 right-5 z-30 flex items-center gap-2 rounded-full bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg hover:bg-sky-700">
-        Messenger leads
-        <span className={`rounded-full px-2 py-0.5 text-xs ${messengerCount ? 'bg-white text-sky-700' : 'bg-sky-500 text-white'}`}>{messengerCount}</span>
-      </button>
+      {showMessenger && <div className="fixed inset-0 z-[60] bg-slate-900/40" onClick={() => setShowMessenger(false)} aria-hidden="true" />}
       <aside aria-label="New patients from Messenger" aria-hidden={!showMessenger}
-        className={`fixed inset-y-0 right-0 z-40 w-full max-w-xl overflow-y-auto border-l border-slate-200 bg-white p-5 shadow-2xl transition-transform duration-200 ${showMessenger ? 'translate-x-0' : 'translate-x-full'}`}>
+        className={`fixed inset-y-0 right-0 z-[70] w-full max-w-xl overflow-y-auto border-l border-slate-200 bg-white p-5 shadow-2xl transition-transform duration-200 ${showMessenger ? 'translate-x-0' : 'translate-x-full invisible'}`}>
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-slate-800">New patients from Messenger</h2>
           <button type="button" onClick={() => setShowMessenger(false)}
