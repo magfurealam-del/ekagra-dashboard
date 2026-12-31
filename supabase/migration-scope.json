@@ -480,6 +480,18 @@
     {
       "file": "20261231190000_meta_daily_live_send.sql",
       "sha256": "fbc8a67eba10b266cca79e747875421125a498308caf0d1207a3a368af71bee6"
+    },
+    {
+      "file": "20261231200000_meta_match_details_return_visits.sql",
+      "sha256": "6fa3144b2ca64f8b6c551b38c3d00da547a901bd5be48c66ae1fabe3d8c8621e"
+    },
+    {
+      "file": "20261231201000_meta_return_visit_event_name.sql",
+      "sha256": "f7912ecb0a51c7633ae3c825d4f250e048b271a72a695d76353746826d16f266"
+    },
+    {
+      "file": "20261231203000_meta_customer_audiences.sql",
+      "sha256": "292755449f06479a64de27acd0f661aac4e82bf3f4ccd4097eebdeb7f1b24a66"
     }
   ]
 }

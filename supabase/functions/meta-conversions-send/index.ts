@@ -1,12 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts"
 import { createClient } from "@supabase/supabase-js"
 
-// Sends queued call center events (Lead, Schedule, Purchase) to Meta through
+// Sends queued call center events (Lead, Schedule, Purchase, ReturnVisit) to Meta through
 // Zernio's Conversions API. Three modes:
 //   dry_run (default): builds the Zernio payload, sends nothing.
 //   test: sends up to 10 events with a test code (Meta's Test Events tab only).
 //   live: sends for real. Refused unless META_CONVERSIONS_LIVE is "true".
-// Only the hashed phone, the lead id, the event time and the bill amount leave.
+// Only match keys (phone, name, gender, birth date, city; Zernio hashes them), the lead id,
+// the event time and the paid amount leave. Nothing about health or treatment.
 
 type Row = Record<string, unknown>
 const ZERNIO_EVENTS_URL = "https://api.zernio.com/v2/tracking/events"
@@ -23,7 +24,7 @@ async function equalSecret(a: string, b: string) {
 
 function maxAgeSeconds(eventName: string) {
   // Meta takes in-person events up to about 60 days old, others up to 7.
-  return eventName === "Purchase" ? 60 * DAY : 7 * DAY
+  return eventName === "Purchase" || eventName === "ReturnVisit" ? 58 * DAY : 7 * DAY
 }
 
 function toZernioEvent(row: Row, suffix: string) {
@@ -37,18 +38,23 @@ function toZernioEvent(row: Row, suffix: string) {
       phone: String(row.normalized_phone),
       country: String(row.country ?? "bd"),
       ...(row.lead_id ? { externalId: `lead-${row.lead_id}` } : {}),
+      ...(row.first_name ? { firstName: String(row.first_name) } : {}),
+      ...(row.last_name ? { lastName: String(row.last_name) } : {}),
+      ...(row.gender ? { gender: String(row.gender) } : {}),
+      ...(row.dob ? { dob: String(row.dob).slice(0, 10).replaceAll("-", "") } : {}),
+      ...(row.city ? { city: String(row.city) } : {}),
     },
   }
-  if (eventName === "Purchase" && row.value != null) {
+  if ((eventName === "Purchase" || eventName === "ReturnVisit") && row.value != null) {
     event.value = Number(row.value)
     event.currency = String(row.currency ?? "BDT")
-    if (row.invoice_id) event.platformData = { order_id: `visit-${row.invoice_id}` }
+    if (eventName === "Purchase" && row.invoice_id) event.platformData = { order_id: `visit-${row.invoice_id}` }
   }
   return event
 }
 
 function masked(event: Row) {
-  const user = event.user as Row
+  const user = { ...(event.user as Row), firstName: (event.user as Row).firstName ? "***" : undefined, lastName: (event.user as Row).lastName ? "***" : undefined }
   const phone = String(user.phone ?? "")
   return { ...event, user: { ...user, phone: phone.slice(0, 6) + "****" + phone.slice(-2) } }
 }
@@ -93,14 +99,14 @@ Deno.serve(async (req: Request) => {
     return Response.json({ status: "refused", reason: "zernio_settings_missing",
       missing: { ZERNIO_API_KEY: !apiKey, ZERNIO_PROFILE_ID: !profileId, ZERNIO_META_ACCOUNT_ID: !accountId, META_DATASET_ID: !datasetId } }, { status: 409 })
 
-  const cols = "id,event_id,event_name,event_time,action_source,normalized_phone,country,value,currency,lead_id,invoice_id,attempts"
+  const cols = "id,event_id,event_name,event_time,action_source,normalized_phone,country,value,currency,lead_id,invoice_id,attempts,first_name,last_name,gender,dob,city"
   const base = () => db.from("meta_offline_conversion_queue").select(cols)
     .eq("source_path", "call_center").eq("destination_route", "crm").eq("excluded", false).eq("status", "pending")
   let rows: Row[] = []
   if (mode === "test" || body.sample === true) {
     // A test (or a sample preview) takes the newest events of each kind that Meta still accepts:
     // 4 leads, 3 bookings, 3 paid visits. Taking the oldest would pick events near Meta's age limit.
-    for (const [name, n] of [["Lead", 4], ["Schedule", 3], ["Purchase", 3]] as const) {
+    for (const [name, n] of [["Lead", 3], ["Schedule", 2], ["Purchase", 3], ["ReturnVisit", 2]] as const) {
       const since = new Date(Date.now() - maxAgeSeconds(name) * 1000 + 3600_000).toISOString()
       let q = base().eq("event_name", name).gte("event_time", since).order("event_time", { ascending: false }).limit(n)
       if (mode === "test") q = q.is("test_sent_at", null)
