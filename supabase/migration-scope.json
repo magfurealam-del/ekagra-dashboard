@@ -468,6 +468,14 @@
     {
       "file": "20261231170000_meta_send_requests.sql",
       "sha256": "dae43b73b4141ab5879de89432d8c009b6c4b6e4ea8896bfc3e860d3cb77b36d"
+    },
+    {
+      "file": "20261231180000_meta_queue_website_leads.sql",
+      "sha256": "19cba38fea0d177f6022675c4a1f28d4bac92506ff4cb18581cf6517784afd30"
+    },
+    {
+      "file": "20261231181500_fill_lead_phone_normalized.sql",
+      "sha256": "4d2afb930d09abc237011c3a96639d062c47f2a080af2c76bde71e1c0b15cb7b"
     }
   ]
 }
