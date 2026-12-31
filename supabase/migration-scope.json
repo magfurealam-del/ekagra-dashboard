@@ -344,6 +344,10 @@
     {
       "file": "20261230204500_restore_safe_mis_dispatch_cadence.sql",
       "sha256": "4326f155c3f17a464774b16b636525259b8b4525a8af05c486a581740a94da32"
+    },
+    {
+      "file": "20261231120000_verify_mis_downstream_publication.sql",
+      "sha256": "394f60bf03db6afa875a445c3772354c7f1220147cbadc75edeb700a7444d2b4"
     }
   ]
 }
