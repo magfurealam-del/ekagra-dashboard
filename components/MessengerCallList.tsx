@@ -34,6 +34,7 @@ export type MessengerCallRow = {
   in_crm: boolean
   crm_lead_id: number | null
   status_set_by_hand: boolean
+  added_to_crm_at: string | null
 }
 
 const when = (s: string | null) => s
@@ -141,15 +142,12 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
               {phone && r.phone && (
                 <a className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-800" href={`tel:${r.phone}`}>{r.phone}</a>
               )}
-              {r.in_crm && <span className="rounded-full bg-teal-100 px-2.5 py-1 text-xs font-semibold text-teal-800">In CRM</span>}
-              <div className="inline-flex overflow-hidden rounded-lg border border-slate-300 text-xs font-medium" role="group" aria-label="Open or closed">
-                {(['open', 'closed'] as const).map((v) => (
-                  <button key={v} type="button" onClick={() => r.status !== v && mark(r.zernio_conversation_id, v)}
-                    className={`px-3 py-1.5 ${r.status === v ? (v === 'open' ? 'bg-sky-600 text-white' : 'bg-slate-700 text-white') : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
-                    {v === 'open' ? 'Open' : 'Closed'}
-                  </button>
-                ))}
-              </div>
+              {(r.in_crm || r.added_to_crm_at) && <span className="rounded-full bg-teal-100 px-2.5 py-1 text-xs font-semibold text-teal-800">Added to CRM</span>}
+              <select aria-label="Open or closed" className="input w-auto py-1.5 text-sm" value={r.status}
+                onChange={(e) => mark(r.zernio_conversation_id, e.target.value as 'open' | 'closed')}>
+                <option value="open">Open</option>
+                <option value="closed">Closed</option>
+              </select>
               {phone && r.status === 'open' && (
                 onAddLead
                   ? <button type="button" className="rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-700" onClick={() => onAddLead(r)}>Add as lead</button>
@@ -199,7 +197,7 @@ export default function MessengerCallList({ onAddLead, onCount, embedded = false
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           {!embedded && <h1 className="text-xl font-semibold text-slate-900">Messenger call list</h1>}
-          <p className="text-sm text-slate-600">People who shared a phone number on Messenger, best chats first. A person closes by itself once they are in the CRM, or an agent can close or reopen them here. It refreshes every 5 minutes. Saving the lead links the chat and its ad automatically.</p>
+          <p className="text-sm text-slate-600">People who shared a phone number on Messenger, best chats first. Every 5 minutes, people already in the CRM are closed and tagged. An agent can also close or reopen someone here. It refreshes every 5 minutes. Saving the lead links the chat and its ad automatically.</p>
         </div>
         <div className="flex items-center gap-3 text-sm">
           <label className="flex items-center gap-2 text-slate-600">

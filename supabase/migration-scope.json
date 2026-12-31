@@ -456,6 +456,14 @@
     {
       "file": "20261231161500_messenger_list_manual_open_closed.sql",
       "sha256": "fb871d3c6c7bb285b46f9e5e28e37d65f59cabf2a1fc08e1a5f82ad30a33066a"
+    },
+    {
+      "file": "20261231163000_messenger_auto_close_in_crm.sql",
+      "sha256": "c48eb115572a8b64f5fe1373c92c202c4092540e86dd511a49b750ccff337f43"
+    },
+    {
+      "file": "20261231164500_automation_safety_limits.sql",
+      "sha256": "66a27f8bb6edaf0e569276673699e1df9e0a0905e81fb26b0e7b750e96cddde6"
     }
   ]
 }
