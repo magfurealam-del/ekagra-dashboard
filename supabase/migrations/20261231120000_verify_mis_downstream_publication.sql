@@ -1,5 +1,5 @@
--- Require every published MIS invoice to have its CRM invoice record and
--- completed downstream repair marker. Exact appointment and lead matches stay
+-- Require every published MIS invoice to have its CRM invoice record,
+-- completed repair marker, and care setting attribution. Exact appointment and lead matches stay
 -- conditional; conflicting attendance remains in the review queue.
 CREATE OR REPLACE FUNCTION mis_internal.mis_daily_verify_invoice(j mis_internal.mis_gateway_jobs, p_parse_id uuid, p_generation bigint)
  RETURNS mis_internal.mis_daily_invoice_versions
@@ -83,6 +83,8 @@ begin
     or total_reconciliations<>1 or valid_reconciliations<>1
     or not exists(select 1 from mis_internal.downstream_repair_queue d
       where d.invoice_id=i.id and d.status='completed' and d.last_error is null)
+    or not exists(select 1 from public.invoice_care_setting_attribution care
+      where care.invoice_id=i.id)
   then
     raise exception 'invoice_crm_mismatch' using errcode='23514';
   end if;
