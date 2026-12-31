@@ -352,6 +352,10 @@
     {
       "file": "20261231130000_mis_authoritative_appointment_attendance.sql",
       "sha256": "64b80333d2741eb4382ba1757d3d3f2d500c78855e811a0183a80c45b4396fc0"
+    },
+    {
+      "file": "20261231140000_standardized_lead_visit_outcomes.sql",
+      "sha256": "937c16e5b8bee1ce67b4140e8f5053520fa0325c97c13bc44afb14e41fb1e70c"
     }
   ]
 }
