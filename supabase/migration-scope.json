@@ -432,6 +432,14 @@
     {
       "file": "20261231131500_review_ai_verdict.sql",
       "sha256": "718f7d43d55f49c5be95c1419717ad94e3ccea960c14ebf8c8cfc306e05a0529"
+    },
+    {
+      "file": "20261231140000_lead_intake_ad_checks.sql",
+      "sha256": "16e115579dc6b437c6df0d1b2324e5d52e0784c9392ae5c3705c863c87ca23ea"
+    },
+    {
+      "file": "20261231143000_lead_chat_link_check.sql",
+      "sha256": "533d6cb19416006e28d41dd2e5ff9cbe9bd51ff32a4a3ed5f4623baf054364b3"
     }
   ]
 }

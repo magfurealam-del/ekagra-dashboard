@@ -27,6 +27,8 @@ const blankForm = {
   call_direction: 'Incoming',
   source_channel: '',
   meta_ad_id: '',
+  pasted_ad_name: '',
+  household_check: '',
   referral_name: '',
   agent_name: '',
 
@@ -234,6 +236,7 @@ export default function LeadIntakePage() {
     ])
     if (data) {
       setPatientCard(data)
+      set('household_check', '')
       setOutboundQueueWarning((queueRows?.length ?? 0) > 0)
       setForm((f: any) => ({
         ...f,
@@ -317,6 +320,11 @@ export default function LeadIntakePage() {
     const effectiveOutcome = form.intake_outcome
     const err = validate(effectiveOutcome)
     if (err) { savingRef.current = false; showToast(err); return }
+    if (lookupState === 'found' && patientCard && !form.household_check) {
+      savingRef.current = false
+      showToast('This phone belongs to a patient already. Choose whether the caller is that patient or a family member.')
+      return
+    }
 
     setSaving(true)
     let phase: 'duplicate check' | 'lead save' = 'duplicate check'
@@ -340,7 +348,7 @@ export default function LeadIntakePage() {
 
       phase = 'lead save'
       const autoPriority = defaultPriority(form.lead_bucket, form.urgency, effectiveOutcome)
-      const { error } = await awaitRpcWithDeadline(
+      const { data: saved, error } = await awaitRpcWithDeadline(
         (signal) => supabase.rpc('save_lead_intake', {
           payload: {
             patient_name: form.patient_name,
@@ -351,6 +359,9 @@ export default function LeadIntakePage() {
             call_direction: form.call_direction,
             source_channel: form.source_channel,
             meta_ad_id: form.meta_ad_id,
+            pasted_ad_name: form.pasted_ad_name,
+            household_check: lookupState === 'found' && patientCard ? form.household_check : '',
+            patient_id: lookupState === 'found' && patientCard && form.household_check === 'same_patient' ? patientCard.patient_id ?? '' : '',
             referral_name: form.referral_name,
             agent_name: form.agent_name,
             lead_bucket: form.lead_bucket,
@@ -377,9 +388,15 @@ export default function LeadIntakePage() {
       )
       if (error) throw error
 
-      if (effectiveOutcome === 'appointment_booked') showToast('Lead saved and appointment booked.')
-      else if (FOLLOWUP_QUEUE_OUTCOMES.includes(effectiveOutcome) || CALLBACK_OUTCOMES.includes(effectiveOutcome)) showToast('Lead saved and added to follow-up queue.')
-      else showToast('Lead saved.')
+      const savedInfo = (saved ?? {}) as { is_repeat_contact?: boolean; ad_check_status?: string }
+      const extra = [
+        savedInfo.is_repeat_contact ? 'Saved as a repeat contact: this person had a lead in the last 30 days, so the ad stays with that lead.' : '',
+        savedInfo.ad_check_status === 'mismatch' ? 'The pasted ad name is a different ad from the chat; it is on the Data review page.' : '',
+        savedInfo.ad_check_status === 'name_not_found' ? 'The pasted ad name matches no ad in the list; it is on the Data review page.' : '',
+      ].filter(Boolean).join(' ')
+      if (effectiveOutcome === 'appointment_booked') showToast(`Lead saved and appointment booked. ${extra}`.trim())
+      else if (FOLLOWUP_QUEUE_OUTCOMES.includes(effectiveOutcome) || CALLBACK_OUTCOMES.includes(effectiveOutcome)) showToast(`Lead saved and added to follow-up queue. ${extra}`.trim())
+      else showToast(`Lead saved. ${extra}`.trim())
 
       const keepAgent = form.agent_name
       setForm({ ...blankForm, agent_name: keepAgent })
@@ -494,6 +511,23 @@ export default function LeadIntakePage() {
           </div>
         )}
 
+        {lookupState === 'found' && patientCard && (
+          <fieldset className="border border-sky-200 bg-sky-50 rounded-lg px-4 py-3 text-sm text-slate-700">
+            <legend className="px-1 font-medium text-slate-800">Who is calling on this number? *</legend>
+            <div className="flex flex-wrap gap-4 mt-1">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="household_check" checked={form.household_check === 'same_patient'} onChange={() => set('household_check', 'same_patient')} />
+                This patient ({patientCard.patient_name || 'on file'})
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="household_check" checked={form.household_check === 'family_member'} onChange={() => set('household_check', 'family_member')} />
+                A family member or someone else using this phone
+              </label>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">A family member gets their own patient record, so two people are never mixed into one.</p>
+          </fieldset>
+        )}
+
         {outboundQueueWarning && (
           <div className="border border-amber-300 bg-amber-50 rounded-lg px-4 py-3 text-sm text-amber-800 flex items-start gap-3">
             <span className="mt-0.5 text-base leading-none">⚠</span>
@@ -569,6 +603,15 @@ export default function LeadIntakePage() {
               onChange={(v) => set('meta_ad_id', v)}
               placeholder={metaAdOptions.length ? 'Select ad ID' : 'No ad IDs added yet'}
             />
+          </Field>
+          <Field label="Ad name from Zernio (paste)">
+            <input
+              className="input"
+              placeholder="Copy the ad name shown on the chat in Zernio"
+              value={form.pasted_ad_name}
+              onChange={(e) => set('pasted_ad_name', e.target.value)}
+            />
+            <AdNameCheck pasted={form.pasted_ad_name} adId={form.meta_ad_id} options={metaAdOptions} />
           </Field>
               <Field label="Doctor / referral name">
                 <input
@@ -841,4 +884,20 @@ function MiniInfo({ label, v }: { label: string; v: any }) {
       <div className="text-slate-800 font-medium">{v ?? '—'}</div>
     </div>
   )
+}
+
+
+// Compares the ad name pasted from Zernio with the ad picked above. The server makes the same
+// check on save and sends a disagreement to the Data review page.
+function AdNameCheck({ pasted, adId, options }: { pasted: string; adId: string; options: { label: string; value: string }[] }) {
+  const norm = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase()
+  if (!pasted.trim()) return null
+  const named = options.filter((o) => norm(o.label.split(' \u2014 ')[0] ?? '') === norm(pasted))
+  const picked = options.find((o) => o.value === adId)
+  let text = '', tone = 'text-slate-600'
+  if (!named.length) { text = 'No ad in the list has this exact name. Check for a typo, or it will go to Data review.'; tone = 'text-amber-700' }
+  else if (!adId) { text = named.length === 1 ? `Matches ${named[0].label}. It will be set as the ad on save.` : 'Several ads share this name; pick the ad above.'; tone = 'text-teal-700' }
+  else if (named.some((o) => o.value === adId)) { text = 'Matches the ad picked above.'; tone = 'text-teal-700' }
+  else { text = `Different from the ad picked above (${picked?.label ?? adId}). Check which is right before saving.`; tone = 'text-rose-700' }
+  return <p className={`mt-1 text-xs ${tone}`} role="status">{text}</p>
 }
