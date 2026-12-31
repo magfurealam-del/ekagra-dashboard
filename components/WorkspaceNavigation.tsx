@@ -55,6 +55,7 @@ const groups: {
       { href: '/', label: 'Lead intake', icon: ClipboardPlus },
       { href: '/patients', label: 'Patients', icon: Users },
       { href: '/calendar', label: 'Appointments', icon: CalendarDays },
+      { href: '/lead-outcomes', label: 'Lead to visit outcomes', icon: BarChart3 },
       { href: '/outgoing-calls', label: 'Outbound calls', icon: PhoneOutgoing },
       {
         href: '/doctor-availability',
