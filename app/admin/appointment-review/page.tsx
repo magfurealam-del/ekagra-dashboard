@@ -14,7 +14,17 @@ type Count = { source?: string; status?: string; reason?: string; method?: strin
 type Callback = {
   appointment: string; patient_id: number; name: string | null; hn: string | null; date: string; days: number
   type: string | null; doctor: string | null; source: 'mysoft' | 'crm'; kind: 'no_show' | 'cancelled'
+  stage: Stage; last_visit: string | null
   score: number; why: string; chat: number | null; action: string
+}
+type Stage = 'first_visit_pending' | 'mid_treatment' | 'returning'
+
+// How agents should open the call. Mid-treatment patients get a clinical
+// follow-up conversation, not a sales call.
+const stageInfo: Record<Stage, { label: string; tone: string; approach: string }> = {
+  first_visit_pending: { label: 'New: first visit not done', tone: 'bg-sky-100 text-sky-900', approach: 'Rebook the first consultation' },
+  mid_treatment: { label: 'Mid-treatment', tone: 'bg-violet-100 text-violet-900', approach: 'Check on the wound and rebook with the same doctor' },
+  returning: { label: 'Returning patient', tone: 'bg-slate-100 text-slate-700', approach: 'Ask how they are and offer the next slot' },
 }
 type Confirmation = {
   appointment: string; patient_id: number; name: string | null; hn: string | null; date: string; time: string | null
@@ -49,6 +59,7 @@ export default function AppointmentReviewPage() {
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<'calls' | 'confirm' | 'status'>('calls')
   const [kind, setKind] = useState<'all' | 'no_show' | 'cancelled'>('all')
+  const [stage, setStage] = useState<'all' | Stage>('all')
   const [onlyCall, setOnlyCall] = useState(true)
   const [search, setSearch] = useState('')
 
@@ -68,9 +79,9 @@ export default function AppointmentReviewPage() {
   const calls = useMemo(() => {
     const q = search.trim().toLowerCase()
     return (data?.callback_rows || []).filter(r =>
-      (!onlyCall || r.action === 'would call') && (kind === 'all' || r.kind === kind) &&
+      (!onlyCall || r.action === 'would call') && (kind === 'all' || r.kind === kind) && (stage === 'all' || r.stage === stage) &&
       (!q || `${r.name ?? ''} ${r.hn ?? ''} ${r.appointment}`.toLowerCase().includes(q)))
-  }, [data, kind, onlyCall, search])
+  }, [data, kind, stage, onlyCall, search])
 
   const statusRows = useMemo(() => {
     const rows = data?.by_status || []
@@ -134,6 +145,12 @@ export default function AppointmentReviewPage() {
           <option value="no_show">No-shows only</option>
           <option value="cancelled">Cancellations only</option>
         </select>
+        <select value={stage} onChange={e => setStage(e.target.value as typeof stage)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+          <option value="all">All patients</option>
+          <option value="first_visit_pending">New: first visit not done</option>
+          <option value="mid_treatment">Mid-treatment</option>
+          <option value="returning">Returning patients</option>
+        </select>
         <label className="flex items-center gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={onlyCall} onChange={e => setOnlyCall(e.target.checked)} /> Only patients we would call
         </label>
@@ -142,7 +159,8 @@ export default function AppointmentReviewPage() {
         <span className="text-sm text-slate-500">{calls.length.toLocaleString()} patients</span>
       </div>
       <p className="text-xs leading-5 text-slate-500">
-        No-show score: 60 within 3 days, 50 within a week, 35 within 2 weeks, 20 within 30 days, plus 20 if they had confirmed and 10 if they asked to reschedule.
+        No-show score: 60 within 3 days, 50 within a week, 35 within 2 weeks, 20 within 30 days, plus 20 if they haven&apos;t had a first visit, 20 if they had confirmed and 10 if they asked to reschedule.
+        Mid-treatment means a visit in the 60 days before the missed one; those patients are marked so the agent opens with their treatment.
         Cancellation score: 30 to 10 by recency, plus 25 if in treatment, 15 for a follow-up type or 10 for a first consultation, 10 if confirmed, 15 or 8 for a hot or warm chat, minus 10 for two or more cancellations in 30 days.
       </p>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -155,7 +173,10 @@ export default function AppointmentReviewPage() {
             {calls.map(r => <tr key={`${r.patient_id}-${r.appointment}`}>
               <td className={td}><span className={`rounded-md px-2 py-1 text-sm font-semibold ${scoreTone(r.score)}`}>{r.score}</span></td>
               <td className={td}><Link href={`/patients/${r.patient_id}`} className="font-medium text-teal-800 hover:underline">{r.name || `Patient ${r.patient_id}`}</Link>
-                <div className="text-xs text-slate-500">{r.hn || 'No HN'}</div></td>
+                <div className="text-xs text-slate-500">{r.hn || 'No HN'}</div>
+                <span className={`mt-1 inline-block rounded px-2 py-0.5 text-xs font-medium ${stageInfo[r.stage].tone}`}>{stageInfo[r.stage].label}</span>
+                {r.stage === 'mid_treatment' && r.last_visit && <div className="text-xs text-slate-500">Last visit {dhakaDate(r.last_visit)}</div>}
+                <div className="text-xs text-slate-600">{stageInfo[r.stage].approach}</div></td>
               <td className={td}>{r.kind === 'no_show' ? 'No-show' : 'Cancelled'} · {dhakaDate(r.date)}
                 <div className="text-xs text-slate-500">{r.source === 'mysoft' ? 'Mysoft booking' : 'CRM booking'}</div></td>
               <td className={td}>{r.type || 'Unknown type'}<div className="text-xs text-slate-500">{r.doctor || ''}</div></td>
