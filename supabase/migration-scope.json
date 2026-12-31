@@ -412,6 +412,10 @@
     {
       "file": "20261230200000_crm_reconciliation_log.sql",
       "sha256": "3989db86dac9cef09944878ea52dfc815d88aa7b4a23ee54e8e0be509ed6e462"
+    },
+    {
+      "file": "20261231120000_lead_messenger_first_contact.sql",
+      "sha256": "ba4ec3cec08f0eab3864e50ea75c464d064562cec485935ad81fd2d81cef48a3"
     }
   ]
 }
