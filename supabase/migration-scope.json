@@ -444,6 +444,10 @@
     {
       "file": "20261231150000_daily_lead_ad_attribution.sql",
       "sha256": "ea34ef50b5dbb36c8771c9c0c1d4ca568104c26049a20d67946c88a4a68c3a6a"
+    },
+    {
+      "file": "20261231153000_fast_doctor_booking_directory.sql",
+      "sha256": "5607deb9e37cc42029cd048ad9106049ba0f3272c5070664403c1a1f22713278"
     }
   ]
 }
