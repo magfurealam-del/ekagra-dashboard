@@ -102,6 +102,7 @@ Deno.serve(async (req: Request) => {
   const cols = "id,event_id,event_name,event_time,action_source,normalized_phone,country,value,currency,lead_id,invoice_id,attempts,first_name,last_name,gender,dob,city"
   const base = () => db.from("meta_offline_conversion_queue").select(cols)
     .eq("source_path", "call_center").eq("destination_route", "crm").eq("excluded", false).eq("status", "pending")
+    .eq("meta_channel", "web") // Messenger-linked leads go to the Page's dataset (meta-messenger-send)
   let rows: Row[] = []
   if (mode === "test" || body.sample === true) {
     // A test (or a sample preview) takes the newest events of each kind that Meta still accepts:

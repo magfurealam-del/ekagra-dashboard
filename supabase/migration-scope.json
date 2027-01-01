@@ -500,6 +500,10 @@
     {
       "file": "20270101184500_meta_messenger_dataset.sql",
       "sha256": "32057ccf9d1512f7e74471e866e316cb5fe2ab049f8574e0b980e88eed90ac6f"
+    },
+    {
+      "file": "20270101190000_meta_messenger_daily.sql",
+      "sha256": "a64670c5329b21a7bd73ce12ecf146319190a6b77154c3e5b8003efb6dd06085"
     }
   ]
 }

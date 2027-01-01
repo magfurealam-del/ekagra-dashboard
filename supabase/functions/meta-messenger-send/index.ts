@@ -4,9 +4,9 @@ import { createClient } from "@supabase/supabase-js"
 // Messenger conversions for Meta, through Zernio, into the Facebook Page's own dataset.
 // Events carry actionSource business_messaging with the chat's Page id and PSID, so Meta ties
 // them to the Messenger conversation and the ad that started it.
-// Mode messenger_test (one-time request row): makes sure the Page dataset exists, then sends
-// small test batches (Lead, LeadSubmitted, Schedule), one name per request so one refusal
-// does not hide the others. Only match keys leave; Zernio hashes them. Nothing about treatment.
+// Modes (one-time request rows): messenger_test sends small test batches with a test code;
+// messenger_live (daily at 6 AM, needs META_CONVERSIONS_LIVE) sends pending rows marked
+// meta_channel = 'messenger' (Lead -> LeadSubmitted, Schedule -> QualifiedLead, Purchase). Only match keys leave; Zernio hashes them. Nothing about treatment.
 
 type Row = Record<string, unknown>
 const ZERNIO = "https://api.zernio.com/v2"
@@ -52,14 +52,14 @@ Deno.serve(async (req: Request) => {
   const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", serviceKey, { auth: { persistSession: false } })
 
   let allowed = !!serviceKey && await equalSecret(auth, `Bearer ${serviceKey}`)
-  let requestId = ""
+  let requestId = "", requestMode = ""
   if (!allowed && typeof body.request_id === "string" && /^[0-9a-f-]{36}$/.test(body.request_id)) {
     const { data } = await db.from("meta_conversion_send_requests")
       .update({ used_at: new Date().toISOString() })
-      .eq("id", body.request_id).eq("mode", "messenger_test").is("used_at", null)
+      .eq("id", body.request_id).in("mode", ["messenger_test", "messenger_live"]).is("used_at", null)
       .gte("created_at", new Date(Date.now() - 15 * 60_000).toISOString())
-      .select("id")
-    if (data?.length) { allowed = true; requestId = body.request_id }
+      .select("id,mode")
+    if (data?.length) { allowed = true; requestId = body.request_id; requestMode = String(data[0].mode) }
   }
   if (!allowed) return new Response("Unauthorized", { status: 401 })
 
@@ -68,7 +68,10 @@ Deno.serve(async (req: Request) => {
   const pageAccount = Deno.env.get("ZERNIO_FB_PAGE_ACCOUNT_ID") ?? "6b34a8e7e63952f053a6ece4"
   if (!apiKey) return Response.json({ status: "refused", reason: "zernio_key_missing" }, { status: 409 })
   const headers = (key: string) => ({ Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": key })
-  const result: Row = { status: "messenger_test" }
+  const mode = requestId ? requestMode : (body.mode === "messenger_live" ? "messenger_live" : "messenger_test")
+  if (mode === "messenger_live" && Deno.env.get("META_CONVERSIONS_LIVE") !== "true")
+    return Response.json({ status: "refused", reason: "live_sending_not_turned_on" }, { status: 409 })
+  const result: Row = { status: mode }
 
   // 1) The Page's dataset (idempotent on Zernio's side).
   let destinationId = ""
@@ -90,6 +93,44 @@ Deno.serve(async (req: Request) => {
     await db.from("meta_messenger_dataset").upsert({ page_account_id: pageAccount, destination_id: destinationId, last_result: result })
   }
   result.destination_id = destinationId
+
+  if (mode === "messenger_live") {
+    // 2) Live: pending queue rows marked for Messenger, with Meta's messaging event names.
+    const NAMES: Record<string, string> = { Lead: "LeadSubmitted", Schedule: "QualifiedLead", Purchase: "Purchase" }
+    const { data: qrows, error: qerr } = await db.from("meta_offline_conversion_queue")
+      .select("id,event_id,event_name,event_time,normalized_phone,lead_id,first_name,last_name,gender,city,value,currency,attempts,messaging_page_id,messaging_psid")
+      .eq("meta_channel", "messenger").eq("status", "pending").eq("excluded", false)
+      .order("event_time", { ascending: true }).limit(1000)
+    if (qerr) { result.error = "queue_read_failed"; if (requestId) await db.from("meta_conversion_send_requests").update({ result }).eq("id", requestId); return Response.json(result) }
+    const rows = (qrows ?? []) as Row[]
+    const events = rows.map((r) => toEvent({ ...r, page_id: r.messaging_page_id, psid: r.messaging_psid }, NAMES[String(r.event_name)] ?? "LeadSubmitted", ""))
+    const batches: Row[] = []
+    for (let i = 0; i < events.length; i += 500) {
+      const batch = events.slice(i, i + 500), batchRows = rows.slice(i, i + 500)
+      const payload = { profileId, destinations: [{ accountId: pageAccount, destinationId }], events: batch }
+      let ok = false, status = 0, j: Row = {}
+      try {
+        const res = await fetch(`${ZERNIO}/tracking/events`, {
+          method: "POST", headers: headers(await sha("msglive:" + batch.map((e) => e.eventId).join(","))),
+          body: JSON.stringify(payload), signal: AbortSignal.timeout(45_000),
+        })
+        status = res.status; ok = res.ok; j = await res.json().catch(() => ({})) as Row
+      } catch (_e) { j = { error: "network_error" } }
+      const nowIso = new Date().toISOString()
+      for (const r of batchRows) {
+        await db.from("meta_offline_conversion_queue").update({
+          status: ok ? "sent" : "failed", sent_at: ok ? nowIso : null, last_attempt_at: nowIso,
+          attempts: Number(r.attempts ?? 0) + 1, zernio_response: j,
+          error_message: ok ? null : `zernio_${status || "network"}`, updated_at: nowIso,
+        }).eq("id", String(r.id))
+      }
+      batches.push({ count: batch.length, ok, http_status: status, response: j })
+    }
+    result.events = events.length
+    result.batches = batches
+    if (requestId) await db.from("meta_conversion_send_requests").update({ result }).eq("id", requestId)
+    return Response.json(result)
+  }
 
   // 2) Test batches.
   const { data: rows, error } = await db.rpc("meta_messenger_event_rows", { p_days: 7, p_limit: 200 })
