@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { formatQueueDate, daysAgoLabel } from './types.ts'
+import { formatQueueDate, daysAgoLabel, orderWithScorePriority } from './types.ts'
 
 test('visit dates do not shift to the previous day in a western timezone', () => {
   const old = process.env.TZ
@@ -22,4 +22,21 @@ test('relative queue dates use clinic calendar days instead of elapsed hours', (
   assert.equal(daysAgoLabel('2026-10-28', now), 'tomorrow')
   assert.equal(daysAgoLabel(null, now), '')
   assert.equal(daysAgoLabel('invalid', now), '')
+})
+
+test('score-first calls follow website bookings, highest score first, and the rest fills the sheet', () => {
+  const rows = [
+    { queue_id: 1, category_rank: 19 },
+    { queue_id: 2, category_rank: 0 },
+    { queue_id: 3, category_rank: 3 },
+    { queue_id: 4, category_rank: 12 },
+    { queue_id: 5, category_rank: 19 },
+  ]
+  const priority = new Map([
+    [5, { queue_id: 5, priority_rank: 1, callback_score: 90, callback_kind: 'no_show', patient_stage: 'first_visit_pending', last_visit_date: null, appointment_date: null, score_reasons: null }],
+    [3, { queue_id: 3, priority_rank: 2, callback_score: 70, callback_kind: 'no_show', patient_stage: 'mid_treatment', last_visit_date: null, appointment_date: null, score_reasons: null }],
+  ])
+  const ordered = orderWithScorePriority(rows, priority, (rest, limit) => rest.slice(0, limit), 4)
+  assert.deepEqual(ordered.map((r) => r.queue_id), [2, 5, 3, 1])
+  assert.equal(ordered[1].score_priority?.callback_score, 90)
 })
