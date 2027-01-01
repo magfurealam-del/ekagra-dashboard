@@ -41,6 +41,8 @@ function toEvent(r: Row, name: string, suffix: string) {
     user,
   }
   if (r.value != null && (name === "Purchase")) { e.value = Number(r.value); e.currency = String(r.currency ?? "BDT") }
+  // Where the lead came from (a Messenger chat can still end in a hotline call).
+  if (r.lead_source) e.platformData = { lead_source: String(r.lead_source), content_category: String(r.lead_source) }
   return e
 }
 
@@ -98,7 +100,7 @@ Deno.serve(async (req: Request) => {
     // 2) Live: pending queue rows marked for Messenger, with Meta's messaging event names.
     const NAMES: Record<string, string> = { Lead: "LeadSubmitted", Schedule: "QualifiedLead", Purchase: "Purchase" }
     const { data: qrows, error: qerr } = await db.from("meta_offline_conversion_queue")
-      .select("id,event_id,event_name,event_time,normalized_phone,lead_id,first_name,last_name,gender,city,value,currency,attempts,messaging_page_id,messaging_psid")
+      .select("id,event_id,event_name,event_time,normalized_phone,lead_id,first_name,last_name,gender,city,value,currency,attempts,messaging_page_id,messaging_psid,lead_source")
       .eq("meta_channel", "messenger").eq("status", "pending").eq("excluded", false)
       .order("event_time", { ascending: true }).limit(1000)
     if (qerr) { result.error = "queue_read_failed"; if (requestId) await db.from("meta_conversion_send_requests").update({ result }).eq("id", requestId); return Response.json(result) }
@@ -106,16 +108,24 @@ Deno.serve(async (req: Request) => {
     const events = rows.map((r) => toEvent({ ...r, page_id: r.messaging_page_id, psid: r.messaging_psid }, NAMES[String(r.event_name)] ?? "LeadSubmitted", ""))
     const batches: Row[] = []
     for (let i = 0; i < events.length; i += 500) {
-      const batch = events.slice(i, i + 500), batchRows = rows.slice(i, i + 500)
-      const payload = { profileId, destinations: [{ accountId: pageAccount, destinationId }], events: batch }
-      let ok = false, status = 0, j: Row = {}
-      try {
-        const res = await fetch(`${ZERNIO}/tracking/events`, {
-          method: "POST", headers: headers(await sha("msglive:" + batch.map((e) => e.eventId).join(","))),
-          body: JSON.stringify(payload), signal: AbortSignal.timeout(45_000),
-        })
-        status = res.status; ok = res.ok; j = await res.json().catch(() => ({})) as Row
-      } catch (_e) { j = { error: "network_error" } }
+      let batch = events.slice(i, i + 500)
+      const batchRows = rows.slice(i, i + 500)
+      let ok = false, status = 0, j: Row = {}, tagDropped = false
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const payload = { profileId, destinations: [{ accountId: pageAccount, destinationId }], events: batch }
+        try {
+          const res = await fetch(`${ZERNIO}/tracking/events`, {
+            method: "POST", headers: headers(await sha("msglive:" + (attempt ? "notag:" : "") + batch.map((e) => e.eventId).join(","))),
+            body: JSON.stringify(payload), signal: AbortSignal.timeout(45_000),
+          })
+          status = res.status; ok = res.ok; j = await res.json().catch(() => ({})) as Row
+        } catch (_e) { j = { error: "network_error" } }
+        // If Zernio turns the batch down, send it once more without the source tag.
+        if (ok || attempt || !batch.some((e) => e.platformData) || (status !== 400 && status !== 422)) break
+        batch = batch.map((e) => { const c = { ...e }; delete c.platformData; return c })
+        tagDropped = true
+      }
+      if (tagDropped) j = { ...j, source_tag_dropped: true }
       const nowIso = new Date().toISOString()
       for (const r of batchRows) {
         await db.from("meta_offline_conversion_queue").update({

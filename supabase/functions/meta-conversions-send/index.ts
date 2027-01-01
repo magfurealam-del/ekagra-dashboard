@@ -50,7 +50,22 @@ function toZernioEvent(row: Row, suffix: string) {
     event.currency = String(row.currency ?? "BDT")
     if (eventName === "Purchase" && row.invoice_id) event.platformData = { order_id: `visit-${row.invoice_id}` }
   }
+  // Where the lead came from (hotline, messenger, whatsapp, website, doctor_referral, other),
+  // so Meta can count hotline bookings and visits per ad. Goes to Meta's custom_data.
+  if (row.lead_source) {
+    event.platformData = { ...((event.platformData as Row) ?? {}), lead_source: String(row.lead_source), content_category: String(row.lead_source) }
+  }
   return event
+}
+
+// The same events without the source tag, used once if Zernio turns a batch down,
+// so the tag can never stop a send.
+function withoutTag(event: Row) {
+  const pd = { ...((event.platformData as Row) ?? {}) }
+  delete pd.lead_source; delete pd.content_category
+  const e = { ...event }
+  if (Object.keys(pd).length) e.platformData = pd; else delete e.platformData
+  return e
 }
 
 function masked(event: Row) {
@@ -99,10 +114,15 @@ Deno.serve(async (req: Request) => {
     return Response.json({ status: "refused", reason: "zernio_settings_missing",
       missing: { ZERNIO_API_KEY: !apiKey, ZERNIO_PROFILE_ID: !profileId, ZERNIO_META_ACCOUNT_ID: !accountId, META_DATASET_ID: !datasetId } }, { status: 409 })
 
-  const cols = "id,event_id,event_name,event_time,action_source,normalized_phone,country,value,currency,lead_id,invoice_id,attempts,first_name,last_name,gender,dob,city"
-  const base = () => db.from("meta_offline_conversion_queue").select(cols)
-    .eq("source_path", "call_center").eq("destination_route", "crm").eq("excluded", false).eq("status", "pending")
-    .eq("meta_channel", "web") // Messenger-linked leads go to the Page's dataset (meta-messenger-send)
+  const cols = "id,event_id,event_name,event_time,action_source,normalized_phone,country,value,currency,lead_id,invoice_id,attempts,first_name,last_name,gender,dob,city,lead_source"
+  // A test can re-use events already sent (resend_sent), to check a new field with Meta's test tool.
+  const resend = mode === "test" && body.resend_sent === true
+  const base = () => {
+    const q = db.from("meta_offline_conversion_queue").select(cols)
+      .eq("source_path", "call_center").eq("destination_route", "crm").eq("excluded", false)
+      .eq("meta_channel", "web") // Messenger-linked leads go to the Page's dataset (meta-messenger-send)
+    return resend ? q : q.eq("status", "pending")
+  }
   let rows: Row[] = []
   if (mode === "test" || body.sample === true) {
     // A test (or a sample preview) takes the newest events of each kind that Meta still accepts:
@@ -110,7 +130,7 @@ Deno.serve(async (req: Request) => {
     for (const [name, n] of [["Lead", 3], ["Schedule", 2], ["Purchase", 3], ["ReturnVisit", 2]] as const) {
       const since = new Date(Date.now() - maxAgeSeconds(name) * 1000 + 3600_000).toISOString()
       let q = base().eq("event_name", name).gte("event_time", since).order("event_time", { ascending: false }).limit(n)
-      if (mode === "test") q = q.is("test_sent_at", null)
+      if (mode === "test" && !resend) q = q.is("test_sent_at", null)
       const { data, error } = await q
       if (error) return Response.json({ status: "failed", reason: "queue_read_failed" }, { status: 503 })
       rows.push(...((data ?? []) as Row[]))
@@ -132,7 +152,7 @@ Deno.serve(async (req: Request) => {
     await db.from("meta_offline_conversion_queue").update({ excluded: true, exclusion_reason: "too_old_for_meta", status: "excluded", updated_at: new Date().toISOString() }).in("id", stale)
 
   // Test events get their own ids so they never block the real send later.
-  const suffix = mode === "test" ? "-test" : ""
+  const suffix = mode === "test" ? (resend ? "-tagtest" : "-test") : ""
   const events = fresh.map((row) => toZernioEvent(row, suffix))
 
   if (mode === "dry_run")
@@ -142,32 +162,39 @@ Deno.serve(async (req: Request) => {
 
   const results: Row[] = []
   for (let i = 0; i < events.length; i += 500) {
-    const batch = events.slice(i, i + 500)
+    let batch = events.slice(i, i + 500)
     const batchRows = fresh.slice(i, i + 500)
-    const idemSource = new TextEncoder().encode(mode + ":" + batch.map((e) => e.eventId).join(","))
-    const idem = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", idemSource))).map((b) => b.toString(16).padStart(2, "0")).join("")
-    // Zernio takes "sync" (up to 50 events, answered at once) or no mode (queued, up to 1,000).
-    const payload: Row = { profileId, destinations: [{ accountId, destinationId: datasetId }], events: batch }
-    if (mode === "test") payload.mode = "sync"
-    if (mode === "test") payload.testCode = String(body.testCode || "ZERNIO_TEST")
-    let ok = false, status = 0, json: Row = {}
-    try {
-      const res = await fetch(ZERNIO_EVENTS_URL, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": idem },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(30_000),
-      })
-      status = res.status
-      json = await res.json().catch(() => ({})) as Row
-      ok = res.ok
-    } catch (_e) {
-      json = { error: "network_error" }
+    let ok = false, status = 0, json: Row = {}, tagDropped = false
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const idemSource = new TextEncoder().encode(mode + ":" + (attempt ? "notag:" : "") + batch.map((e) => e.eventId).join(","))
+      const idem = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", idemSource))).map((b) => b.toString(16).padStart(2, "0")).join("")
+      // Zernio takes "sync" (up to 50 events, answered at once) or no mode (queued, up to 1,000).
+      const payload: Row = { profileId, destinations: [{ accountId, destinationId: datasetId }], events: batch }
+      if (mode === "test") payload.mode = "sync"
+      if (mode === "test") payload.testCode = String(body.testCode || "ZERNIO_TEST")
+      try {
+        const res = await fetch(ZERNIO_EVENTS_URL, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "Idempotency-Key": idem },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(30_000),
+        })
+        status = res.status
+        json = await res.json().catch(() => ({})) as Row
+        ok = res.ok
+      } catch (_e) {
+        json = { error: "network_error" }
+      }
+      const tagged = batch.some((e) => (e.platformData as Row | undefined)?.lead_source)
+      if (ok || attempt || !tagged || (status !== 400 && status !== 422)) break
+      batch = batch.map(withoutTag); tagDropped = true
     }
+    if (tagDropped) json = { ...json, source_tag_dropped: true }
     const nowIso = new Date().toISOString()
     const ids = batchRows.map((r) => String(r.id))
     if (mode === "test") {
-      await db.from("meta_offline_conversion_queue").update({ test_sent_at: ok ? nowIso : null, zernio_response: json, last_attempt_at: nowIso, updated_at: nowIso }).in("id", ids)
+      // A resend test leaves the sent rows' own record untouched.
+      if (!resend) await db.from("meta_offline_conversion_queue").update({ test_sent_at: ok ? nowIso : null, zernio_response: json, last_attempt_at: nowIso, updated_at: nowIso }).in("id", ids)
     } else {
       for (const r of batchRows) {
         await db.from("meta_offline_conversion_queue").update({

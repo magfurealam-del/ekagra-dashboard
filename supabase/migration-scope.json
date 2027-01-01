@@ -508,6 +508,10 @@
     {
       "file": "20270101193000_meta_send_health.sql",
       "sha256": "adfe510e348928e19ca5d58fd1405f95c644f0b0f2c21fbe6bbd892b4468a3f7"
+    },
+    {
+      "file": "20270101194000_meta_lead_source_tag.sql",
+      "sha256": "a390ba555ee63c6052ac17597e5a5807db5fce5d5752bf3cb471f90fbd7246cc"
     }
   ]
 }
