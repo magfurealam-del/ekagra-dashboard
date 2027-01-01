@@ -21,7 +21,7 @@
     "audit:mis-baseline": "node scripts/mis-upload/compare-baseline.mjs",
     "check:mis-upload-deploy-scope": "node scripts/mis-upload/check-deploy-scope.mjs",
     "preview:ui": "vite --config preview/vite.config.mts",
-    "test:dashboard": "node --experimental-strip-types --test lib/dashboard-presentation.test.ts",
+    "test:dashboard": "node --experimental-strip-types --test lib/dashboard-presentation.test.ts lib/patient-funnel.test.ts",
     "test:dashboard:sql": "node scripts/test-dashboard-reporting.mjs",
     "test:publication-recovery": "node scripts/mis-upload/test-publication-recovery.mjs",
     "test:public-intake-security": "node scripts/mis-upload/test-public-intake-security.mjs"
