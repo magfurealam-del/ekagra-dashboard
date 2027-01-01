@@ -6,6 +6,16 @@
 -- page shows them right after website bookings, highest score first.
 -- Read-only use of the shadow view; it is not changed here.
 
+-- Allow one new category for cancelled bookings called back to rebook.
+alter table public.outgoing_call_queue drop constraint if exists outgoing_call_queue_category_check;
+alter table public.outgoing_call_queue add constraint outgoing_call_queue_category_check
+  check (category = any (array['website_appointment_made','no_show_7','no_show_14','no_show_28',
+    'missed_followup_7','missed_followup_14','missed_followup_28','surgery_no_show',
+    'healing_overdue_4w','healing_overdue_8w','healing_overdue_old',
+    'wound_no_appt_7','wound_no_appt_14','wound_no_appt_28','wound_no_appt_old',
+    'screening_no_appt_7','screening_no_appt_14','screening_no_appt_28','screening_no_appt_old',
+    'general_no_appt','cancelled_callback']::text[])) not valid;
+
 create table if not exists mis_internal.outgoing_score_priority (
   sheet_date      date    not null,
   queue_id        bigint  not null,
