@@ -504,6 +504,10 @@
     {
       "file": "20270101190000_meta_messenger_daily.sql",
       "sha256": "a64670c5329b21a7bd73ce12ecf146319190a6b77154c3e5b8003efb6dd06085"
+    },
+    {
+      "file": "20270101193000_meta_send_health.sql",
+      "sha256": "adfe510e348928e19ca5d58fd1405f95c644f0b0f2c21fbe6bbd892b4468a3f7"
     }
   ]
 }
