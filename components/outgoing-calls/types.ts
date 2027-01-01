@@ -30,6 +30,7 @@ export type CategoryKey =
   | 'screening_no_appt_7' | 'screening_no_appt_14' | 'screening_no_appt_28' | 'screening_no_appt_old'
   | 'general_no_appt'
   | 'website_appointment_made'
+  | 'cancelled_callback'
 
 export const CATEGORY_LABEL: Record<string, string> = {
   website_appointment_made: 'Website Appointment Request',
@@ -52,6 +53,7 @@ export const CATEGORY_LABEL: Record<string, string> = {
   screening_no_appt_28: 'Screening lead — called 15–28 days ago',
   screening_no_appt_old:'Screening lead — called 28+ days ago',
   general_no_appt:     'General lead — no appointment yet',
+  cancelled_callback:  'Cancelled booking — call back to rebook',
 }
 
 export const CATEGORY_BADGE_LABEL: Record<string, string> = {
@@ -75,6 +77,7 @@ export const CATEGORY_BADGE_LABEL: Record<string, string> = {
   screening_no_appt_28: 'Screening (28d)',
   screening_no_appt_old:'Screening (28d+)',
   general_no_appt:     'General (no appointment)',
+  cancelled_callback:  'Cancelled booking',
 }
 
 // ─── Call type: lead generation vs. patient recovery/no-show ──────────────
@@ -104,6 +107,7 @@ export const CALL_TYPE_FOR_CATEGORY: Record<string, CallType> = {
   screening_no_appt_28: 'lead_gen',
   screening_no_appt_old: 'lead_gen',
   general_no_appt: 'lead_gen',
+  cancelled_callback: 'patient_recovery',
 }
 
 export const CALL_TYPE_LABEL: Record<CallType, string> = {
@@ -145,12 +149,14 @@ export const CATEGORY_BADGE_TONE: Record<string, string> = {
   screening_no_appt_28: 'bg-indigo-50 text-indigo-500',
   screening_no_appt_old:'bg-slate-100 text-slate-500',
   general_no_appt:     'bg-violet-100 text-violet-700',
+  cancelled_callback:  'bg-fuchsia-100 text-fuchsia-700',
 }
 
 // ─── Quick-filter chips ────────────────────────────────────────────────────
 // Each filter maps to one or more categories. `undefined` categories = show all.
 export const QUICK_FILTERS: { key: string; label: string; categories?: string[] }[] = [
   { key: 'all',           label: 'All' },
+  { key: 'score_first',   label: 'Score first' },
   { key: 'website',       label: 'Website Appointment', categories: ['website_appointment_made'] },
   { key: 'overdue',       label: 'Overdue (No-show 7d+)', categories: ['no_show_14','no_show_28'] },
   { key: 'no_show_7',     label: 'No-show 7d',   categories: ['no_show_7'] },
@@ -183,6 +189,44 @@ export function priorityBadges(row: any): { label: string; tone: string }[] {
     badges.push({ label: 'High Priority', tone: 'bg-red-100 text-red-700' })
   }
   return badges
+}
+
+// ─── Score-first calls (no-shows and cancellations, scored daily) ───────────
+export type ScorePriority = {
+  queue_id: number
+  priority_rank: number
+  callback_score: number
+  callback_kind: string
+  patient_stage: string | null
+  last_visit_date: string | null
+  appointment_date: string | null
+  score_reasons: string | null
+}
+
+export const PATIENT_STAGE_LABEL: Record<string, { label: string; tone: string }> = {
+  first_visit_pending: { label: 'New patient · first visit not done', tone: 'bg-rose-100 text-rose-700' },
+  mid_treatment:       { label: 'Mid-treatment', tone: 'bg-amber-100 text-amber-800 ring-1 ring-amber-300' },
+  returning:           { label: 'Returning patient', tone: 'bg-slate-100 text-slate-600' },
+}
+
+// Website bookings stay pinned on top, then today's score-first calls by
+// rank (highest score first), then the usual balanced sheet fills the rest.
+export function orderWithScorePriority<T extends { queue_id: number; category_rank: number | string }>(
+  rows: T[],
+  priority: Map<number, ScorePriority>,
+  balance: (rest: T[], limit: number) => T[],
+  limit = 250,
+): (T & { score_priority?: ScorePriority })[] {
+  const pinned = rows.filter((r) => Number(r.category_rank) === 0)
+  const scored = rows
+    .filter((r) => Number(r.category_rank) !== 0 && priority.has(Number(r.queue_id)))
+    .map((r) => ({ ...r, score_priority: priority.get(Number(r.queue_id)) }))
+    .sort((a, b) => (a.score_priority!.priority_rank - b.score_priority!.priority_rank))
+  const scoredIds = new Set(scored.map((r) => Number(r.queue_id)))
+  const rest = rows.filter((r) => Number(r.category_rank) !== 0 && !scoredIds.has(Number(r.queue_id)))
+  const restLimit = Math.max(0, limit - pinned.length - scored.length)
+  const balanced = balance(rest, restLimit).filter((r) => Number(r.category_rank) !== 0)
+  return [...pinned, ...scored, ...balanced].slice(0, Math.max(limit, pinned.length + scored.length))
 }
 
 export const BRANCHES = ['Ekagra Health, Dhanmondi']

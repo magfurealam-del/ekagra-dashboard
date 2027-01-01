@@ -364,6 +364,10 @@
     {
       "file": "20261231160000_mysoft_latest_upload_wins.sql",
       "sha256": "4b74dd00f137e6afbff344b638a2db4fd1597977bbaa838b4d20cc699fc22085"
+    },
+    {
+      "file": "20261231220000_score_first_call_sheet.sql",
+      "sha256": "2b6b460cdf694841864918115287e4883d102aa2e20badf162d7bdf36dc5feeb"
     }
   ]
 }
