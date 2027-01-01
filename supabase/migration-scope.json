@@ -368,6 +368,10 @@
     {
       "file": "20261231220000_score_first_call_sheet.sql",
       "sha256": "2b6b460cdf694841864918115287e4883d102aa2e20badf162d7bdf36dc5feeb"
+    },
+    {
+      "file": "20270101192626_patient_funnel.sql",
+      "sha256": "a9c0f22663dbacecdc250160b365fdd483e9c0053d88e1d35f194f01c4c43c03"
     }
   ]
 }
