@@ -492,6 +492,10 @@
     {
       "file": "20261231203000_meta_customer_audiences.sql",
       "sha256": "292755449f06479a64de27acd0f661aac4e82bf3f4ccd4097eebdeb7f1b24a66"
+    },
+    {
+      "file": "20270101140000_meta_return_visit_window_weekly_audiences.sql",
+      "sha256": "c7dd074e870c80eee5e4ac000dbf0e4fe766d703e2af72be29ffd02330fb0aee"
     }
   ]
 }
