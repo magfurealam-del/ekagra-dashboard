@@ -4,7 +4,8 @@ export const dynamic = 'force-dynamic'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
-import { parallelFetch } from '@/lib/withTimeout'
+import { parallelFetch, withTimeout } from '@/lib/withTimeout'
+import { careTypeIds, parseCareTypes, type CareTypeInfo } from '@/components/patient/careType'
 import SummaryBar from '@/components/outgoing-calls/SummaryBar'
 import QueueList from '@/components/outgoing-calls/QueueList'
 import PatientDetailPanel from '@/components/outgoing-calls/PatientDetailPanel'
@@ -80,6 +81,19 @@ export default function OutgoingCallsPage() {
   const [metrics, setMetrics] = useState<any | null>(null)
   const [agent, setAgent] = useState<string>('')
   const [selected, setSelected] = useState<any | null>(null)
+  // Surgery / therapy / wound care / screening badge per row. One batched
+  // lookup per sheet; if it is slow or fails the sheet shows without badges.
+  const [careTypes, setCareTypes] = useState<Map<number, CareTypeInfo>>(() => new Map())
+  const careIdsKey = useMemo(() => careTypeIds(rows.map((r) => r?.patient_id), 300).join(','), [rows])
+  useEffect(() => {
+    if (!careIdsKey) return
+    let active = true
+    const ids = careIdsKey.split(',').map(Number)
+    withTimeout(supabase.rpc('get_patient_care_types', { p_patient_ids: ids }), 5000, 'Care types timed out')
+      .then(({ data, error }) => { if (active && !error) setCareTypes(parseCareTypes(data)) })
+      .catch(() => { /* badges are optional */ })
+    return () => { active = false }
+  }, [careIdsKey])
 
   const [search, setSearch] = useState('')
   const [quickFilter, setQuickFilter] = useState('all')
@@ -377,6 +391,7 @@ export default function OutgoingCallsPage() {
       <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1fr)] gap-4 flex-1 min-h-[730px] [overflow-wrap:anywhere]">
         <div className="min-h-0 min-w-0">
           <QueueList
+            careTypes={careTypes}
             rows={filteredRows}
             loading={loading}
             search={search}

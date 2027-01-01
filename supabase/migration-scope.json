@@ -376,6 +376,10 @@
     {
       "file": "20270101190000_checkin_call_list.sql",
       "sha256": "357e2f1f9c2040c100fdac2e4204fa5df6e75b74a630fdfb89c57366a032971e"
+    },
+    {
+      "file": "20270102013000_patient_care_type.sql",
+      "sha256": "cf31dd9641668c1ee8395bdc653df8e26706df46926390d82a88c4e2fba43035"
     }
   ]
 }

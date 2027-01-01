@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { PhoneIncoming, PhoneOutgoing, Phone } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { withTimeout } from '@/lib/withTimeout'
+import CareTypeCard from './CareTypeCard'
 import type {
   PatientContextAd,
   PatientContextConversation,
@@ -149,6 +150,7 @@ export default function PatientContext({ patientId, phone, variant }: Props) {
 
   return (
     <div className={textSize}>
+      <CareTypeCard patientId={pid} variant={variant} />
       {/* Keyed per patient so filters / expanded state reset when the selection changes. */}
       <ContextBody key={`${pid ?? ''}|${ph ?? ''}`} data={current.data} variant={variant} />
     </div>

@@ -1,9 +1,11 @@
 'use client'
 
 import { priorityBadges, QUICK_FILTERS, formatQueueDate, daysAgoLabel, PATIENT_STAGE_LABEL } from './types'
+import { CareTypeBadge } from '@/components/patient/CareTypeCard'
+import type { CareTypeInfo } from '@/components/patient/careType'
 
 export default function QueueList({
-  rows, loading, search, onSearch, quickFilter, onQuickFilter, selectedId, onSelect,
+  rows, loading, search, onSearch, quickFilter, onQuickFilter, selectedId, onSelect, careTypes,
 }: {
   rows: any[]
   loading: boolean
@@ -13,6 +15,7 @@ export default function QueueList({
   onQuickFilter: (v: string) => void
   selectedId: number | null
   onSelect: (row: any) => void
+  careTypes?: Map<number, CareTypeInfo>
 }) {
   return (
     <div className="bg-white rounded-xl border border-slate-200 flex flex-col h-full min-h-0">
@@ -94,6 +97,12 @@ export default function QueueList({
                       {r.score_priority.patient_stage === 'mid_treatment' && r.score_priority.last_visit_date ? ` · last visit ${formatQueueDate(r.score_priority.last_visit_date)}` : ''}
                     </span>
                   )}
+                  {r.patient_id && careTypes?.get(Number(r.patient_id)) && (
+                    <CareTypeBadge
+                      type={careTypes.get(Number(r.patient_id))?.care_type}
+                      className="!text-[10px] !font-medium"
+                    />
+                  )}
                   {r.is_overdue && (
                     <span className="text-[10px] rounded px-1.5 py-0.5 bg-red-100 text-red-700">overdue</span>
                   )}
@@ -106,6 +115,9 @@ export default function QueueList({
                 <div className="text-xs text-slate-500 truncate">
                   {r.phone}{r.final_location ? ` · ${r.final_location}` : ''}
                 </div>
+                {r.patient_id && careTypes?.get(Number(r.patient_id))?.summary && (
+                  <div className="mt-0.5 text-[11px] text-slate-500 truncate">{careTypes.get(Number(r.patient_id))?.summary}</div>
+                )}
                 {(r.doctor_service || r.booking_main_problem || r.booking_preferred_visit_date) && (
                   <div className="mt-1 text-[11px] text-slate-500 space-y-0.5">
                     {r.doctor_service && <div><span className="font-medium text-slate-600">Doctor:</span> {r.doctor_service}</div>}

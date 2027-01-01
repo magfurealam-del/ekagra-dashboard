@@ -26,6 +26,13 @@ export type CheckinItem = {
   reason: string | null
   warmth_score?: number | null
   warmth_reasons?: string[] | null
+  care_type?: string | null
+  care_label?: string | null
+  care_summary?: string | null
+  talk_tips?: string[] | null
+  /** Opening line and offer fitted to this person's group and care type. */
+  opening_line?: string | null
+  offer?: string | null
   tries: number
   last_call_at: string | null
   last_outcome: string | null
@@ -39,6 +46,7 @@ export type CheckinGroup = {
   target: number
   opening_line: string
   offer?: string | null
+  care_mix?: Record<string, number> | null
   available: number
   items: CheckinItem[]
 }

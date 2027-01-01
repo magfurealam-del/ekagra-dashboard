@@ -6,6 +6,8 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { withTimeout } from '@/lib/withTimeout'
 import PatientContext from '@/components/patient/PatientContext'
+import { CareTypeBadge } from '@/components/patient/CareTypeCard'
+import { careTypeStyle } from '@/components/patient/careType'
 import {
   CHECKIN_OUTCOMES,
   GROUP_CHIP,
@@ -298,9 +300,19 @@ function GroupSection({
           <span className="font-semibold">Offer:</span> {group.offer}
         </div>
       )}
+      {group.care_mix && Object.keys(group.care_mix).length > 0 && (
+        <div className="mx-3 mt-2 text-[11px] text-slate-500">
+          Mix:{' '}
+          {Object.entries(group.care_mix)
+            .sort((a, b) => b[1] - a[1])
+            .map(([type, n]) => `${n} ${(careTypeStyle(type)?.label ?? type).toLowerCase()}`)
+            .join(' · ')}
+        </div>
+      )}
       {group.opening_line && (
         <div className="mx-3 mt-2 mb-1 rounded-md border border-teal-100 bg-teal-50 px-2.5 py-2 text-xs italic text-teal-900">
           {group.opening_line}
+          <span className="not-italic text-teal-700"> Each person below has an opening fitted to their care when you open them.</span>
         </div>
       )}
       {group.items.length === 0 ? (
@@ -356,6 +368,12 @@ function ItemRow({ item, active, onSelect }: { item: CheckinItem; active: boolea
         )}
       </div>
       {history && <div className="mt-1 text-xs text-slate-600">{history}</div>}
+      {(item.care_type || item.care_summary) && (
+        <div className="mt-1 flex items-center gap-1.5 min-w-0">
+          <CareTypeBadge type={item.care_type} />
+          {item.care_summary && <span className="text-[11px] text-slate-600 truncate">{item.care_summary}</span>}
+        </div>
+      )}
       {item.reason && <div className="mt-0.5 text-xs text-slate-500">{item.reason}</div>}
       {item.warmth_reasons && item.warmth_reasons.length > 0 && (
         <div className="mt-0.5 text-[11px] text-slate-500">Why warm: {item.warmth_reasons.join(' · ')}</div>
@@ -439,6 +457,22 @@ function OutcomeCard({
         )}
       </div>
 
+      {(item.care_type || item.care_summary) && (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <CareTypeBadge type={item.care_type} />
+          {item.care_summary && <span className="text-xs text-slate-600">{item.care_summary}</span>}
+        </div>
+      )}
+      {(item.opening_line || group.opening_line) && (
+        <div className="rounded-md border border-teal-100 bg-teal-50 px-2.5 py-2 text-xs text-teal-900">
+          <span className="font-semibold not-italic">Say this:</span> <span className="italic">{item.opening_line || group.opening_line}</span>
+        </div>
+      )}
+      {(item.offer ?? group.offer) && (
+        <div className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+          <span className="font-semibold">Offer:</span> {item.offer ?? group.offer}
+        </div>
+      )}
       {item.phone && (
         <a
           href={`tel:${item.phone}`}
