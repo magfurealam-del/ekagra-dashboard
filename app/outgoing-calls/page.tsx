@@ -2,6 +2,7 @@
 export const dynamic = 'force-dynamic'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { parallelFetch } from '@/lib/withTimeout'
 import SummaryBar from '@/components/outgoing-calls/SummaryBar'
@@ -315,6 +316,12 @@ export default function OutgoingCallsPage() {
               {' '}· Prospects: <span className="font-medium text-teal-700">shared queue</span>
             </p>
           </div>
+          <Link
+            href="/outgoing-calls/checkins"
+            className="rounded-md border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-800 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-teal-600"
+          >
+            Offers &amp; Check-ins →
+          </Link>
         </div>
 
         <SummaryBar metrics={metrics} />

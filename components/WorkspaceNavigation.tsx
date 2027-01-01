@@ -6,6 +6,7 @@ import {
   CalendarClock,
   ClipboardPlus,
   FileUp,
+  HeartHandshake,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -58,6 +59,11 @@ const groups: {
       { href: '/lead-outcomes', label: 'Lead to visit outcomes', icon: BarChart3 },
       { href: '/outgoing-calls', label: 'Outbound calls', icon: PhoneOutgoing },
       {
+        href: '/outgoing-calls/checkins',
+        label: 'Offers & Check-ins',
+        icon: HeartHandshake,
+      },
+      {
         href: '/doctor-availability',
         label: 'Doctor availability',
         icon: CalendarClock,
@@ -79,6 +85,7 @@ const groups: {
     ],
   },
 ]
+const allHrefs = groups.flatMap((group) => group.links.map((link) => link.href))
 function Anchor(props: NavLinkProps) {
   return <a {...props} />
 }
@@ -123,7 +130,14 @@ export function WorkspaceNavigation({
                 {group.links.map(({ href, label, icon: Icon }) => {
                   const active =
                     pathname === href ||
-                    (href !== '/' && pathname.startsWith(`${href}/`))
+                    (href !== '/' &&
+                      pathname.startsWith(`${href}/`) &&
+                      !allHrefs.some(
+                        (other) =>
+                          other.length > href.length &&
+                          (pathname === other ||
+                            pathname.startsWith(`${other}/`)),
+                      ))
                   return (
                     <LinkComponent
                       key={href}

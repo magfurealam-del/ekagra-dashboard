@@ -366,8 +366,16 @@
       "sha256": "4b74dd00f137e6afbff344b638a2db4fd1597977bbaa838b4d20cc699fc22085"
     },
     {
+      "file": "20261231210000_get_patient_context.sql",
+      "sha256": "ce307b0c6c1a713bf9d6d82e06e3ad86d2ff81bf71c0acad76492d1eb0a7fcdc"
+    },
+    {
       "file": "20261231220000_score_first_call_sheet.sql",
       "sha256": "2b6b460cdf694841864918115287e4883d102aa2e20badf162d7bdf36dc5feeb"
+    },
+    {
+      "file": "20270101190000_checkin_call_list.sql",
+      "sha256": "66580d9837e2119473d8a107d9daa58667ce683f02bde7f777c098102a901f11"
     }
   ]
 }
