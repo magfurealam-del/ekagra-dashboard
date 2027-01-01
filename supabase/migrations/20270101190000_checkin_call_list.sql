@@ -28,6 +28,16 @@ insert into mis_internal.checkin_groups (group_key, label, target, sort_order, o
    'Assalamu alaikum, this is Ekagra Health. You contacted us a while ago about foot or wound care. Are you still looking for help?')
 on conflict (group_key) do nothing;
 
+-- Offers Magfur chose on Jan 2 ("Add it with these offers"). Editable later.
+update mis_internal.checkin_groups set offer = case group_key
+  when 'in_treatment' then 'No discount: book the next visit now and tell them we will send a reminder the day before.'
+  when 'missed_next'  then 'Free follow-up consultation if they come within 7 days.'
+  when 'reminder'     then 'Free foot check with any visit this month.'
+  when 'one_visit'    then 'Free diabetic foot screening.'
+  when 'old_leads'    then 'Discounted first consultation.'
+  end
+where offer is null;
+
 create table if not exists mis_internal.checkin_list_items (
   item_id         bigserial primary key,
   list_date       date    not null,
