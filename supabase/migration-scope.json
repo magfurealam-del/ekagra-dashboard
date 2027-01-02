@@ -616,6 +616,10 @@
     {
       "file": "20270102054500_website_click_fields.sql",
       "sha256": "2149b69382b6d112e3038505483847b3816e8b83cf0af78b6286cf8a9d4e9bbf"
+    },
+    {
+      "file": "20270102055153_meta_exec_summary.sql",
+      "sha256": "62adad8d73f946e171041a2d37559b3da0ac7aa6dbdd1e82081347e24f413dcd"
     }
   ]
 }

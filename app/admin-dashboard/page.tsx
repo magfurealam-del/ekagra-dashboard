@@ -9,6 +9,7 @@ import { ExecutiveHeader } from "@/components/admin/ExecutiveHeader";
 import { DecisionPanels } from "@/components/admin/DecisionPanels";
 import { DoctorPatients } from "@/components/admin/DoctorPatients";
 import { PatientFunnel } from "@/components/admin/PatientFunnel";
+import { MetaAdsExecutive } from "@/components/admin/MetaAdsExecutive";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   clinicDate,
@@ -37,8 +38,9 @@ export default function AdminDashboardPage() {
   const [tab, setTab] = useState<Tab>("overview");
   const isDoctorReport = tab === "doctor_patients";
   const isPatientFunnel = tab === "patient_funnel";
+  const isMetaAds = tab === "meta_ads";
   // These sections load their own report instead of the shared decision dashboard read.
-  const ownReport = isDoctorReport || isPatientFunnel;
+  const ownReport = isDoctorReport || isPatientFunnel || isMetaAds;
   const [rangeKey, setRangeKey] = useState<RangeKey>("month");
   const [customStart, setCustomStart] = useState(
     () => `${clinicDate().slice(0, 7)}-01`,
@@ -196,6 +198,7 @@ export default function AdminDashboardPage() {
       />
       {isDoctorReport && rangeValid && <DoctorPatients key={`${start}:${end}:${profile?.id}`} start={start} end={end} reloadKey={reloadKey} />}
       {isPatientFunnel && rangeValid && <PatientFunnel key={profile?.id} start={start} end={end} reloadKey={reloadKey} />}
+      {isMetaAds && <MetaAdsExecutive key={profile?.id} reloadKey={reloadKey} />}
       {!ownReport && compare && rangeValid && (
         <p className="text-xs text-slate-600">
           Comparing with {prevRange.start} – {prevRange.end} (equal-length prior
