@@ -566,6 +566,10 @@
       "sha256": "292755449f06479a64de27acd0f661aac4e82bf3f4ccd4097eebdeb7f1b24a66"
     },
     {
+      "file": "20261231210000_get_patient_context.sql",
+      "sha256": "ce307b0c6c1a713bf9d6d82e06e3ad86d2ff81bf71c0acad76492d1eb0a7fcdc"
+    },
+    {
       "file": "20261231220000_score_first_call_sheet.sql",
       "sha256": "2b6b460cdf694841864918115287e4883d102aa2e20badf162d7bdf36dc5feeb"
     },
@@ -576,6 +580,10 @@
     {
       "file": "20270101184500_meta_messenger_dataset.sql",
       "sha256": "32057ccf9d1512f7e74471e866e316cb5fe2ab049f8574e0b980e88eed90ac6f"
+    },
+    {
+      "file": "20270101190000_checkin_call_list.sql",
+      "sha256": "357e2f1f9c2040c100fdac2e4204fa5df6e75b74a630fdfb89c57366a032971e"
     },
     {
       "file": "20270101190000_meta_messenger_daily.sql",
@@ -598,6 +606,10 @@
       "sha256": "a390ba555ee63c6052ac17597e5a5807db5fce5d5752bf3cb471f90fbd7246cc"
     },
     {
+      "file": "20270102013000_patient_care_type.sql",
+      "sha256": "cf31dd9641668c1ee8395bdc653df8e26706df46926390d82a88c4e2fba43035"
+    },
+    {
       "file": "20270102050205_nightly_mysoft_sync_switched_off.sql",
       "sha256": "4e62ee0a1a48984c065d82f92ae78b4c0a0a405299b9fdd6347511897a41ccf4"
     },
@@ -610,6 +622,10 @@
       "sha256": "7ebcde11ba09f15ae9aaaf820e246f6ca9393cc7a2069c0c58182c2c7098ebe3"
     },
     {
+      "file": "20270102051000_patient_visits.sql",
+      "sha256": "9aa6ec55d991fabf7ce16f0957491aad0cca07770f8d865273c058a95cf4c348"
+    },
+    {
       "file": "20270102053500_meta_ad_results.sql",
       "sha256": "3c929140315e4366b750d5ed6a53231a60c49ceb60ec1531f7e7cacaf107905d"
     },
@@ -620,6 +636,14 @@
     {
       "file": "20270102055153_meta_exec_summary.sql",
       "sha256": "62adad8d73f946e171041a2d37559b3da0ac7aa6dbdd1e82081347e24f413dcd"
+    },
+    {
+      "file": "20270102060000_daily_patient_context.sql",
+      "sha256": "9ca40084e9411fdd85bf1a70e56e5512e4f782bf87571682aa9f1a15cb45b1e3"
+    },
+    {
+      "file": "20270102070000_lead_wanted_doctor.sql",
+      "sha256": "2ce43bed69e8f4871eabb1d6dda11816ff00436eda5855c2f3326b5655e90255"
     },
     {
       "file": "20270102071036_patient_funnel_new_returning.sql",

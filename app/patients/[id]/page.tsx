@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { parallelFetch } from '@/lib/withTimeout'
+import PatientContext from '@/components/patient/PatientContext'
 
 export default function PatientProfilePage() {
   const params = useParams()
@@ -55,13 +56,14 @@ export default function PatientProfilePage() {
   }
 
   if (loadError) return <p className="text-sm text-rose-600 p-4">{loadError}</p>
-  if (!patient) return <p className="text-sm text-slate-500">Loading…</p>
 
+  // Conversation context renders as soon as the id is known; it does not wait for
+  // the profile queries. Slots stay in the same positions so it is not remounted.
   return (
     <div className="space-y-6 pb-20">
-      <h1 className="text-2xl font-semibold">{patient.full_name}</h1>
+      {patient ? <h1 className="text-2xl font-semibold">{patient.full_name}</h1> : <p className="text-sm text-slate-500">Loading…</p>}
 
-      <div className="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+      {patient && <div className="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
         <Info label="Phone" v={patient.phone} />
         <Info label="Secondary phone" v={patient.secondary_phone} />
         <Info label="Patient type" v={patient.patient_type} />
@@ -76,8 +78,16 @@ export default function PatientProfilePage() {
             <button onClick={saveHospitalId} className="bg-teal-600 text-white px-2 rounded-md text-xs">Save</button>
           </div>
         </div>
-      </div>
+      </div>}
 
+      {Number.isFinite(id) && id > 0 && (
+        <section className="space-y-3" aria-labelledby="patient-context-heading">
+          <h2 id="patient-context-heading" className="font-medium text-slate-700">Conversations, notes and ad</h2>
+          <PatientContext patientId={id} phone={null} variant="page" />
+        </section>
+      )}
+
+      {patient && <>
       <Section title="Appointment history">
         {appointments.length === 0 ? <Empty /> : (
           <Table cols={['Date', 'Time', 'Doctor/service', 'Status', 'Confirmation', 'Notes']}
@@ -105,6 +115,7 @@ export default function PatientProfilePage() {
             rows={calls.map((c) => [c.call_started_at?.slice(0, 16).replace('T', ' '), c.call_direction, c.call_outcome, c.agent_name, c.summary])} />
         )}
       </Section>
+      </>}
 
       {toast && <div className="fixed bottom-6 right-6 bg-slate-900 text-white text-sm px-4 py-3 rounded-md shadow-lg">{toast}</div>}
     </div>

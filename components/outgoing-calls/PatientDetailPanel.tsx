@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { CATEGORY_LABEL } from './types'
 import { formatWebsiteRequestTime } from '@/lib/website-request-time'
+import PatientContext from '@/components/patient/PatientContext'
+import { reasonList } from '@/components/patient/patientVisits'
 
 function recommendedAction(row: any) {
   switch (row.category) {
@@ -190,6 +192,34 @@ export default function PatientDetailPanel({ row }: { row: any | null }) {
             <div><span className="font-medium">Preferred visit day:</span> {row.booking_preferred_visit_date || lead?.preferred_visit_date || 'Not specified'}</div>
           </div>
         )}
+        <div className="mt-1 text-xs text-slate-500">
+          {[row.phone, row.final_location || patient?.area].filter(Boolean).join(' · ')}
+        </div>
+      </div>
+
+      {/* Layout D: treatment steps and one timeline of visits, messages, calls and comments.
+          It loads on its own and never delays the queries above. */}
+      <PatientContext
+        patientId={row.patient_id ?? null}
+        phone={row.phone ?? null}
+        variant="panel"
+        hints={{
+          problem: row.booking_main_problem || lead?.main_problem || null,
+          doctor: row.doctor_service || lead?.preferred_doctor || null,
+          reason: CATEGORY_LABEL[row.category] ?? row.reason ?? null,
+          interest: lead?.lead_bucket && lead.lead_bucket !== 'Other' ? lead.lead_bucket : null,
+        }}
+        warmth={row.score_priority && Number.isFinite(Number(row.score_priority.callback_score))
+          ? { score: Number(row.score_priority.callback_score), reasons: reasonList(row.score_priority.score_reasons) }
+          : null}
+      />
+
+      <details className="group rounded-md border border-slate-200">
+        <summary className="cursor-pointer select-none px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+          Patient details and earlier call records
+        </summary>
+        <div className="space-y-4 p-3 pt-1">
+      <div>
         <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-500 mt-2">
           <div>Patient ID: {patient?.hospital_patient_id || patient?.hn || row.patient_id || '—'}</div>
           <div>Lead type: {CATEGORY_LABEL[row.category] ?? row.category}</div>
@@ -348,6 +378,8 @@ export default function PatientDetailPanel({ row }: { row: any | null }) {
           {recommendedAction(row)}
         </div>
       </div>
+        </div>
+      </details>
     </div>
   )
 }

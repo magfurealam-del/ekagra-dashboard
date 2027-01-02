@@ -2,8 +2,10 @@
 export const dynamic = 'force-dynamic'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
-import { parallelFetch } from '@/lib/withTimeout'
+import { parallelFetch, withTimeout } from '@/lib/withTimeout'
+import { careTypeIds, parseCareTypes, type CareTypeInfo } from '@/components/patient/careType'
 import SummaryBar from '@/components/outgoing-calls/SummaryBar'
 import QueueList from '@/components/outgoing-calls/QueueList'
 import PatientDetailPanel from '@/components/outgoing-calls/PatientDetailPanel'
@@ -96,6 +98,19 @@ export default function OutgoingCallsPage() {
   const [metrics, setMetrics] = useState<any | null>(null)
   const [agent, setAgent] = useState<string>('')
   const [selected, setSelected] = useState<any | null>(null)
+  // Surgery / therapy / wound care / screening badge per row. One batched
+  // lookup per sheet; if it is slow or fails the sheet shows without badges.
+  const [careTypes, setCareTypes] = useState<Map<number, CareTypeInfo>>(() => new Map())
+  const careIdsKey = useMemo(() => careTypeIds(rows.map((r) => r?.patient_id), 300).join(','), [rows])
+  useEffect(() => {
+    if (!careIdsKey) return
+    let active = true
+    const ids = careIdsKey.split(',').map(Number)
+    withTimeout(supabase.rpc('get_patient_care_types', { p_patient_ids: ids }), 5000, 'Care types timed out')
+      .then(({ data, error }) => { if (active && !error) setCareTypes(parseCareTypes(data)) })
+      .catch(() => { /* badges are optional */ })
+    return () => { active = false }
+  }, [careIdsKey])
 
   const [search, setSearch] = useState('')
   const [quickFilter, setQuickFilter] = useState('all')
@@ -321,7 +336,7 @@ export default function OutgoingCallsPage() {
   }
 
   return (
-    <div className="flex min-w-0 w-full flex-col gap-4 h-[calc(100vh-110px)] min-h-[970px]">
+    <div className="flex min-w-0 w-full flex-col gap-4 h-[calc(100vh-88px)] min-h-[970px]">
       <div className="flex-shrink-0 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
@@ -332,6 +347,12 @@ export default function OutgoingCallsPage() {
               {' '}· Prospects: <span className="font-medium text-teal-700">shared queue</span>
             </p>
           </div>
+          <Link
+            href="/outgoing-calls/checkins"
+            className="rounded-md border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-800 hover:bg-teal-100 focus-visible:outline-2 focus-visible:outline-teal-600"
+          >
+            Offers &amp; Check-ins →
+          </Link>
         </div>
 
         <SummaryBar metrics={metrics} />
@@ -384,9 +405,10 @@ export default function OutgoingCallsPage() {
       </div>
 
       {/* Zero-minimum tracks keep long queue text from pushing the other panels off-screen. */}
-      <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1fr)] gap-4 flex-1 min-h-[730px] [overflow-wrap:anywhere]">
+      <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.1fr)_minmax(250px,0.72fr)] gap-4 flex-1 min-h-[730px] [overflow-wrap:anywhere]">
         <div className="min-h-0 min-w-0">
           <QueueList
+            careTypes={careTypes}
             rows={filteredRows}
             chatScores={chatScores}
             loading={loading}
