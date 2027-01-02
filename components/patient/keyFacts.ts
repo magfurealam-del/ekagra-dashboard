@@ -88,7 +88,8 @@ export function buildKeyFacts(input: {
     str(summary?.first_topic)
 
   const lastVisitDoctor = [...visits].sort((a, b) => b.date.localeCompare(a.date)).find((v) => str(v.doctor))?.doctor ?? null
-  const doctor = str(hints?.doctor) || appointment?.doctor || str(lastVisitDoctor)
+  const leadDoctor = byNewest.find((t) => t.kind === 'lead' && str(meta(t).doctor))
+  const doctor = str(hints?.doctor) || appointment?.doctor || (leadDoctor ? str(meta(leadDoctor).doctor) : null) || str(lastVisitDoctor)
 
   let lastContact: KeyFacts['lastContact'] = null
   const callAt = str(summary?.last_call_at)

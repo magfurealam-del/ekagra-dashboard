@@ -388,6 +388,10 @@
     {
       "file": "20270102060000_daily_patient_context.sql",
       "sha256": "9ca40084e9411fdd85bf1a70e56e5512e4f782bf87571682aa9f1a15cb45b1e3"
+    },
+    {
+      "file": "20270102070000_lead_wanted_doctor.sql",
+      "sha256": "2ce43bed69e8f4871eabb1d6dda11816ff00436eda5855c2f3326b5655e90255"
     }
   ]
 }

@@ -51,3 +51,12 @@ test('falls back to visit doctor and first topic', () => {
   assert.equal(f.appointment, null)
   assert.equal(f.lastContact?.what, 'Patient message')
 })
+
+test('doctor wanted at Lead intake shows when nothing was booked', () => {
+  const f = buildKeyFacts({
+    timeline: [{ at: '2026-12-01T10:00:00Z', source: 'crm_leads', kind: 'lead', meta: { main_problem: 'Burning feet', doctor: 'Dr. N' } }] as TimelineItem[],
+    visits: [],
+    summary: null,
+  })
+  assert.equal(f.doctor, 'Dr. N')
+})
