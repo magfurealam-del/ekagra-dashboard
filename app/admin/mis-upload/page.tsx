@@ -401,7 +401,7 @@ const [expandedReview, setExpandedReview] = useState<string | null>(null)
       <MysoftAppointmentUpload />
 
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">Upload source file</h2>
+        <h2 className="text-lg font-semibold text-slate-900">MIS Billing Report</h2>
         <p className="mt-1 text-sm text-slate-600">CSV only · UTF-8 · up to 20 MiB · approved 32-column MIS export. A clean upload automatically queues reconciliation and begins updating MIS tables in chunks.</p>
         <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-end">
           <label className="flex-1 text-sm font-medium text-slate-700" htmlFor="mis-upload-file">
