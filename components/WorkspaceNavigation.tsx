@@ -71,6 +71,11 @@ const groups: {
     links: [
       { href: '/admin/mis-upload', label: 'MIS imports', icon: FileUp },
       {
+        href: '/admin/appointment-review',
+        label: 'Appointment review',
+        icon: CalendarClock,
+      },
+      {
         href: '/admin/marketing-review',
         label: 'Attribution review',
         icon: ShieldCheck,
