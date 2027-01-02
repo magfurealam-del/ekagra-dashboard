@@ -628,6 +628,10 @@
     {
       "file": "20270102105658_mysoft_calendar_confirmation_sync.sql",
       "sha256": "ae59af4a98bc91c012c68b6b5c2c1644aa13446765d0473dce54044ec6e34d03"
+    },
+    {
+      "file": "20270102110954_mysoft_rescheduled_confirmation_successor.sql",
+      "sha256": "b13ee70066937740fd5269b0db4f4e0820cc9b1405f6cfcd25054e94184aaaeb"
     }
   ]
 }
