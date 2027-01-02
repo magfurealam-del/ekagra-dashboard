@@ -2,6 +2,7 @@
 import { usePathname } from 'next/navigation'
 import { useAuth } from '@/lib/AuthContext'
 import Nav from '@/components/Nav'
+import MetaSendAlert from '@/components/MetaSendAlert'
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const { session } = useAuth()
@@ -18,7 +19,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             : 'mx-auto max-w-7xl px-4 py-6'
         }
       >
-        <div className="mx-auto max-w-[1880px]">{children}</div>
+        <div className="mx-auto max-w-[1880px]">{workspace && <MetaSendAlert />}{children}</div>
       </main>
     </>
   )

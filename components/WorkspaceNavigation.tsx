@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   PhoneOutgoing,
+  Send,
   Settings,
   ShieldCheck,
   Users,
@@ -79,11 +80,19 @@ const groups: {
     links: [
       { href: '/admin/mis-upload', label: 'MIS imports', icon: FileUp },
       {
+        href: '/admin/appointment-review',
+        label: 'Appointment review',
+        short: 'Appt review',
+        icon: CalendarClock,
+      },
+      {
         href: '/admin/marketing-review',
         label: 'Attribution review',
         short: 'Attribution',
         icon: ShieldCheck,
       },
+      { href: '/admin/data-review', label: 'Data review', icon: ShieldCheck },
+      { href: '/admin/meta-conversions', label: 'Meta conversions', short: 'Meta', icon: Send },
       { href: '/settings', label: 'Settings', icon: Settings },
     ],
   },

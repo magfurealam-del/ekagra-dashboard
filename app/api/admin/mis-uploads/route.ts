@@ -11,7 +11,7 @@ export async function GET(request: Request) {
 
   const { data, error } = await access.admin.rpc('list_mis_uploads', {
     p_actor_id: access.actorId,
-    p_limit: 50,
+    p_limit: 5,
   })
   if (error) return jsonError('Upload history is temporarily unavailable.', 503)
   return NextResponse.json({ uploads: data ?? [], ingestionEnabled: ingestionEnabled() }, { headers: { 'Cache-Control': 'no-store' } })

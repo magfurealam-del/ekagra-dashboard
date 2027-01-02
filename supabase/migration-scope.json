@@ -326,8 +326,96 @@
       "sha256": "7c7858622cc3047a54eb5b6244c1195d3c7ef25c7e05ab316efb310bc7714855"
     },
     {
+      "file": "20261230100000_call_center_meta_conversions.sql",
+      "sha256": "b34d1695a564877229f6e0a1df9b5be815e297d66fd31ca30c0f2c2b4e4ea494"
+    },
+    {
+      "file": "20261230100500_zernio_runtime_secrets_reader.sql",
+      "sha256": "1bf77e0c706965366710f452fdf4822a24eaf7c4c63341b787275a72d8be5f72"
+    },
+    {
+      "file": "20261230120000_zernio_inbox_ingestion_and_lead_links.sql",
+      "sha256": "7a3585437697628cbf727ae041e31638ac3a6bfb4e727c1ecd383e0fcc41d727"
+    },
+    {
+      "file": "20261230130000_zernio_contacts_labels_metrics.sql",
+      "sha256": "9ff4951d562c73cbfbb0c71d6923338137891e09c9ee97c7e044946d17ef2798"
+    },
+    {
+      "file": "20261230133000_schedule_zernio_syncs.sql",
+      "sha256": "a5e68b4e271397dd9d471564b3c4a325be4267d6c742d855ebaf9273a808a622"
+    },
+    {
+      "file": "20261230140000_meta_queue_exclusions_and_label_ad_ids.sql",
+      "sha256": "d423cac6c5c47b71e3894871071bb25f892c06f4007064d7f8fa60bb200e3686"
+    },
+    {
+      "file": "20261230150000_zernio_webhook_secret_store.sql",
+      "sha256": "1ac65b2b3ad0b4d9243eeb3aafcc9bde27b919c4955b4e639d8cdaba2a488e8c"
+    },
+    {
+      "file": "20261230160000_meta_ad_performance_tables.sql",
+      "sha256": "8171bd7f9523b26de28dd12b45f9cee4e7ace56e263e450ec9dd7b3543dba53e"
+    },
+    {
+      "file": "20261230161000_meta_ad_daily_from_zernio.sql",
+      "sha256": "d414b16cb27251bd251d3c5b7fb975b636b16c1eb353c8f00a87c1a8e4f6946e"
+    },
+    {
+      "file": "20261230170000_meta_ad_depth_creatives_audience.sql",
+      "sha256": "fff8e539b60ac647838f6cfca082f557149a8fe0541b77be01a1c7e7732c3714"
+    },
+    {
       "file": "20261230180000_mis_upload_receipt_invoice_progress.sql",
       "sha256": "281569771cc5f044b71574fc2f701ba1d55405b490cfc120a32c486e0e3706d8"
+    },
+    {
+      "file": "20261230180000_zernio_ads_history_catchup.sql",
+      "sha256": "277a2b5bcf5a3b93bf4c96ef19987f488b92632a2358b383edc608e467063373"
+    },
+    {
+      "file": "20261230190000_messenger_call_list.sql",
+      "sha256": "cf1074e6837aa6e52b49705fb7b1a5d13e7fbf47a35f858b1943ba4216b2eade"
+    },
+    {
+      "file": "20261230191000_meta_ad_options_from_ads.sql",
+      "sha256": "f49828724a6a7aa340eb30a26cc4f068a95d0f299fc65bc9790480c959072ffd"
+    },
+    {
+      "file": "20261230192000_load_meta_ad_entities.sql",
+      "sha256": "e03e0da0a93e01057851566518b708d98fb75b481284a2000b6182e91bc997a9"
+    },
+    {
+      "file": "20261230193000_messenger_call_list_context.sql",
+      "sha256": "00e0376b32314d30289900d3942f11c4be55f05738e4187d662ad0654e69787b"
+    },
+    {
+      "file": "20261230194000_messenger_chat_score.sql",
+      "sha256": "b0fd30d93655b7387b23576aa6c0819d9b50d8392e84f00b30573e3b5ebc083c"
+    },
+    {
+      "file": "20261230195000_messenger_call_list_score.sql",
+      "sha256": "7e5615d0fd956d0e2853ec8ab03d9ae47c9ae7d8649b4ec157c7adf7909fabfa"
+    },
+    {
+      "file": "20261230196000_messenger_call_list_phone_only.sql",
+      "sha256": "1bcdb82223c24636aabb990512bc1002740e0bbd11489cc4f6ec340bbc8b610f"
+    },
+    {
+      "file": "20261230197000_messenger_call_list_known_numbers.sql",
+      "sha256": "72dc2e3a75090a4539ea101b9639af45e42584bc70317ad6ca75045a27a0faff"
+    },
+    {
+      "file": "20261230198000_meta_page_inbox_backfill.sql",
+      "sha256": "0198ee4ffe522095aa4063c042d0e14e27d47b351109d518bcdf77d396f26840"
+    },
+    {
+      "file": "20261230199000_kick_page_inbox_backfill.sql",
+      "sha256": "065875627e8e1ee3bdf0dfab9ffd2a9fdd49162424a8782afb98327201d5b808"
+    },
+    {
+      "file": "20261230200000_crm_reconciliation_log.sql",
+      "sha256": "3989db86dac9cef09944878ea52dfc815d88aa7b4a23ee54e8e0be509ed6e462"
     },
     {
       "file": "20261230200000_mis_cloud_intake_pacing.sql",
@@ -346,24 +434,136 @@
       "sha256": "4326f155c3f17a464774b16b636525259b8b4525a8af05c486a581740a94da32"
     },
     {
+      "file": "20261231094810_appointment_outcomes_shadow.sql",
+      "sha256": "fe08c5d4b43c182bdc171b33ea5f374595e8039bbac548ec443c7237784e43a3"
+    },
+    {
+      "file": "20261231101535_appointment_outcomes_shadow_fix_ties.sql",
+      "sha256": "fa3c65743576b77641252dddefb66d081f1f74b996f5f05ebd492a8877426a6b"
+    },
+    {
+      "file": "20261231102132_appointment_outcome_shadow_summary_rows.sql",
+      "sha256": "67461cdf101ec332ad224fa83bcd1f0509b121824851ed5a3ab120a884c08e4f"
+    },
+    {
+      "file": "20261231113949_shadow_callback_patient_stage.sql",
+      "sha256": "6a303192e5ad2daf103a3a773e45eb0037938517655dffc4b1ae2d305af78b5a"
+    },
+    {
+      "file": "20261231120000_lead_messenger_first_contact.sql",
+      "sha256": "ba4ec3cec08f0eab3864e50ea75c464d064562cec485935ad81fd2d81cef48a3"
+    },
+    {
       "file": "20261231120000_verify_mis_downstream_publication.sql",
       "sha256": "2c39376008c51dd2becf2948bd023547f6edbbe4671910856ff87d327d3d1a58"
+    },
+    {
+      "file": "20261231123000_apply_reconciliation_review.sql",
+      "sha256": "0beeb818c81b568bfc40589d8efd773ad39c7d63a818dc68b0327ddd5305b5c5"
+    },
+    {
+      "file": "20261231124000_patient_duplicate_review.sql",
+      "sha256": "50ca499c7b7c44a478358ad33008dd808ad1a156631b3dbe2e747dc51cf8b459"
     },
     {
       "file": "20261231130000_mis_authoritative_appointment_attendance.sql",
       "sha256": "64b80333d2741eb4382ba1757d3d3f2d500c78855e811a0183a80c45b4396fc0"
     },
     {
+      "file": "20261231130000_patient_merge.sql",
+      "sha256": "bf24692047efc1323568ea1cb3ff4649bfe15fa6a9a976b28767ca61b006f48e"
+    },
+    {
+      "file": "20261231131500_review_ai_verdict.sql",
+      "sha256": "718f7d43d55f49c5be95c1419717ad94e3ccea960c14ebf8c8cfc306e05a0529"
+    },
+    {
+      "file": "20261231140000_lead_intake_ad_checks.sql",
+      "sha256": "16e115579dc6b437c6df0d1b2324e5d52e0784c9392ae5c3705c863c87ca23ea"
+    },
+    {
       "file": "20261231140000_standardized_lead_visit_outcomes.sql",
       "sha256": "937c16e5b8bee1ce67b4140e8f5053520fa0325c97c13bc44afb14e41fb1e70c"
+    },
+    {
+      "file": "20261231143000_lead_chat_link_check.sql",
+      "sha256": "533d6cb19416006e28d41dd2e5ff9cbe9bd51ff32a4a3ed5f4623baf054364b3"
+    },
+    {
+      "file": "20261231144626_shadow_cancellation_first_visit_priority.sql",
+      "sha256": "b69e89f861a678c30c92d3792a3cbea6f0ef5697d0adf56bd0dbba3f40ed30f4"
+    },
+    {
+      "file": "20261231150000_daily_lead_ad_attribution.sql",
+      "sha256": "ea34ef50b5dbb36c8771c9c0c1d4ca568104c26049a20d67946c88a4a68c3a6a"
     },
     {
       "file": "20261231150000_mysoft_daily_appointment_reconciliation.sql",
       "sha256": "63038d1813ffa99c24b2a89bccdae5160dbfba71a204f8e0843e2e95133123da"
     },
     {
+      "file": "20261231152144_identity_matches_shadow.sql",
+      "sha256": "30325e92d607cc6593bad36ac0843946bf65525ee9897205de91d5739601c26f"
+    },
+    {
+      "file": "20261231152427_identity_matches_no_hn_bands_and_lead_attribution.sql",
+      "sha256": "a74347d279171bc93f0403ec5956112050656e920def8ba7a9880271253420ac"
+    },
+    {
+      "file": "20261231152512_lead_attribution_one_booking_per_bill.sql",
+      "sha256": "5cf74c5dad6dc6df0709df0330bd4de6c40418e9cd305dc835b7be268fcc9c70"
+    },
+    {
+      "file": "20261231153000_fast_doctor_booking_directory.sql",
+      "sha256": "5607deb9e37cc42029cd048ad9106049ba0f3272c5070664403c1a1f22713278"
+    },
+    {
+      "file": "20261231160000_messenger_list_open_or_added.sql",
+      "sha256": "73689cb45de115dfb91980c5d97f689dc2550b5bad8b3966051db5a953d03dd4"
+    },
+    {
       "file": "20261231160000_mysoft_latest_upload_wins.sql",
       "sha256": "4b74dd00f137e6afbff344b638a2db4fd1597977bbaa838b4d20cc699fc22085"
+    },
+    {
+      "file": "20261231161500_messenger_list_manual_open_closed.sql",
+      "sha256": "fb871d3c6c7bb285b46f9e5e28e37d65f59cabf2a1fc08e1a5f82ad30a33066a"
+    },
+    {
+      "file": "20261231163000_messenger_auto_close_in_crm.sql",
+      "sha256": "c48eb115572a8b64f5fe1373c92c202c4092540e86dd511a49b750ccff337f43"
+    },
+    {
+      "file": "20261231164500_automation_safety_limits.sql",
+      "sha256": "66a27f8bb6edaf0e569276673699e1df9e0a0905e81fb26b0e7b750e96cddde6"
+    },
+    {
+      "file": "20261231170000_meta_send_requests.sql",
+      "sha256": "dae43b73b4141ab5879de89432d8c009b6c4b6e4ea8896bfc3e860d3cb77b36d"
+    },
+    {
+      "file": "20261231180000_meta_queue_website_leads.sql",
+      "sha256": "19cba38fea0d177f6022675c4a1f28d4bac92506ff4cb18581cf6517784afd30"
+    },
+    {
+      "file": "20261231181500_fill_lead_phone_normalized.sql",
+      "sha256": "4d2afb930d09abc237011c3a96639d062c47f2a080af2c76bde71e1c0b15cb7b"
+    },
+    {
+      "file": "20261231190000_meta_daily_live_send.sql",
+      "sha256": "fbc8a67eba10b266cca79e747875421125a498308caf0d1207a3a368af71bee6"
+    },
+    {
+      "file": "20261231200000_meta_match_details_return_visits.sql",
+      "sha256": "6fa3144b2ca64f8b6c551b38c3d00da547a901bd5be48c66ae1fabe3d8c8621e"
+    },
+    {
+      "file": "20261231201000_meta_return_visit_event_name.sql",
+      "sha256": "f7912ecb0a51c7633ae3c825d4f250e048b271a72a695d76353746826d16f266"
+    },
+    {
+      "file": "20261231203000_meta_customer_audiences.sql",
+      "sha256": "292755449f06479a64de27acd0f661aac4e82bf3f4ccd4097eebdeb7f1b24a66"
     },
     {
       "file": "20261231210000_get_patient_context.sql",
@@ -374,16 +574,68 @@
       "sha256": "2b6b460cdf694841864918115287e4883d102aa2e20badf162d7bdf36dc5feeb"
     },
     {
+      "file": "20270101140000_meta_return_visit_window_weekly_audiences.sql",
+      "sha256": "c7dd074e870c80eee5e4ac000dbf0e4fe766d703e2af72be29ffd02330fb0aee"
+    },
+    {
+      "file": "20270101184500_meta_messenger_dataset.sql",
+      "sha256": "32057ccf9d1512f7e74471e866e316cb5fe2ab049f8574e0b980e88eed90ac6f"
+    },
+    {
       "file": "20270101190000_checkin_call_list.sql",
       "sha256": "357e2f1f9c2040c100fdac2e4204fa5df6e75b74a630fdfb89c57366a032971e"
+    },
+    {
+      "file": "20270101190000_meta_messenger_daily.sql",
+      "sha256": "a64670c5329b21a7bd73ce12ecf146319190a6b77154c3e5b8003efb6dd06085"
+    },
+    {
+      "file": "20270101191725_nightly_plan_shadow.sql",
+      "sha256": "e47c092facabcef406d3f5fdc3a70a41251bb17eeb617fead98ef154662674b8"
+    },
+    {
+      "file": "20270101192626_patient_funnel.sql",
+      "sha256": "a9c0f22663dbacecdc250160b365fdd483e9c0053d88e1d35f194f01c4c43c03"
+    },
+    {
+      "file": "20270101193000_meta_send_health.sql",
+      "sha256": "adfe510e348928e19ca5d58fd1405f95c644f0b0f2c21fbe6bbd892b4468a3f7"
+    },
+    {
+      "file": "20270101194000_meta_lead_source_tag.sql",
+      "sha256": "a390ba555ee63c6052ac17597e5a5807db5fce5d5752bf3cb471f90fbd7246cc"
     },
     {
       "file": "20270102013000_patient_care_type.sql",
       "sha256": "cf31dd9641668c1ee8395bdc653df8e26706df46926390d82a88c4e2fba43035"
     },
     {
+      "file": "20270102050205_nightly_mysoft_sync_switched_off.sql",
+      "sha256": "4e62ee0a1a48984c065d82f92ae78b4c0a0a405299b9fdd6347511897a41ccf4"
+    },
+    {
+      "file": "20270102050832_nightly_mysoft_sync_switch_on.sql",
+      "sha256": "20b43b6733816ee99e21f2966b84b45d9f653eead21d24a0fead6c131c7640ed"
+    },
+    {
+      "file": "20270102051000_meta_send_every_3_hours.sql",
+      "sha256": "7ebcde11ba09f15ae9aaaf820e246f6ca9393cc7a2069c0c58182c2c7098ebe3"
+    },
+    {
       "file": "20270102051000_patient_visits.sql",
       "sha256": "9aa6ec55d991fabf7ce16f0957491aad0cca07770f8d865273c058a95cf4c348"
+    },
+    {
+      "file": "20270102053500_meta_ad_results.sql",
+      "sha256": "3c929140315e4366b750d5ed6a53231a60c49ceb60ec1531f7e7cacaf107905d"
+    },
+    {
+      "file": "20270102054500_website_click_fields.sql",
+      "sha256": "2149b69382b6d112e3038505483847b3816e8b83cf0af78b6286cf8a9d4e9bbf"
+    },
+    {
+      "file": "20270102055153_meta_exec_summary.sql",
+      "sha256": "62adad8d73f946e171041a2d37559b3da0ac7aa6dbdd1e82081347e24f413dcd"
     },
     {
       "file": "20270102060000_daily_patient_context.sql",
@@ -392,6 +644,10 @@
     {
       "file": "20270102070000_lead_wanted_doctor.sql",
       "sha256": "2ce43bed69e8f4871eabb1d6dda11816ff00436eda5855c2f3326b5655e90255"
+    },
+    {
+      "file": "20270102071036_patient_funnel_new_returning.sql",
+      "sha256": "d979d1cfeafe9532a973c6038d8198a9f7c492e000e178e2e1e5df94a3b50523"
     }
   ]
 }

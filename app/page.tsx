@@ -10,6 +10,7 @@ import DoctorDatePicker from '@/components/DoctorDatePicker'
 import { useDropdownOptions } from '@/hooks/useDropdownOptions'
 import { useMetaAdOptions } from '@/hooks/useMetaAdOptions'
 import { useAuth } from '@/lib/AuthContext'
+import MessengerCallList from '@/components/MessengerCallList'
 import {
   FOLLOWUP_QUEUE_OUTCOMES, CALLBACK_OUTCOMES, SUPPRESSED_OUTCOMES,
   defaultPriority,
@@ -26,6 +27,8 @@ const blankForm = {
   call_direction: 'Incoming',
   source_channel: '',
   meta_ad_id: '',
+  pasted_ad_name: '',
+  household_check: '',
   referral_name: '',
   agent_name: '',
 
@@ -109,6 +112,12 @@ export default function LeadIntakePage() {
   const [toast, setToast] = useState('')
   const [copyLabel, setCopyLabel] = useState('Copy Message')
   const [form, setForm] = useState<any>(blankForm)
+  // The caller's earlier CRM lead. When the caller is that same person, the original
+  // source, ad and clinical reason stay as first recorded, so one person never gets
+  // two attributions; only the new call and appointment are entered.
+  const [priorLead, setPriorLead] = useState<PriorLead | null>(null)
+  const [priorFromPhoneOnly, setPriorFromPhoneOnly] = useState(false)
+  const [differentPerson, setDifferentPerson] = useState(false)
 
   const {options:doctorOpts,error:doctorListError} = useBookingDoctors()
   const serviceTypeOpts = useDropdownOptions('service_type')
@@ -138,6 +147,26 @@ export default function LeadIntakePage() {
   useEffect(() => {
     if (profile?.full_name) set('agent_name', profile.full_name)
   }, [profile?.full_name]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A Messenger chat from the call list fills the form with its name, phone and ad.
+  // Saving the lead links the chat (and its ad) to the lead by phone.
+  const [showMessenger, setShowMessenger] = useState(false)
+  const [messengerCount, setMessengerCount] = useState(0)
+  function prefillFromMessenger(p: { phone?: string | null; name?: string | null; meta_ad_id?: string | null }) {
+    if (p.phone) { setPhone(p.phone); set('phone', p.phone) }
+    if (p.name) set('patient_name', p.name)
+    if (p.meta_ad_id) set('meta_ad_id', p.meta_ad_id)
+    set('source_channel', 'Facebook Page / Messenger')
+    set('call_direction', 'Outgoing')
+  }
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search)
+    if (q.get('from') !== 'messenger') return
+    const prefill = window.setTimeout(() => prefillFromMessenger({
+      phone: q.get('phone'), name: q.get('name'), meta_ad_id: q.get('meta_ad_id'),
+    }), 0)
+    return () => window.clearTimeout(prefill)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   function showToast(msg: string) {
     setToast(msg)
@@ -196,12 +225,20 @@ export default function LeadIntakePage() {
     } else {
       setLookupState('new')
       set('phone', normalizeBdPhone(phone))
-      set('new_old_status', 'New')
+      const prior = toPriorLead(result.leads || [])
+      setPriorLead(prior)
+      setPriorFromPhoneOnly(!!prior)
+      setDifferentPerson(false)
+      set('new_old_status', prior ? 'Old' : 'New')
     }
   }
 
   async function loadPatientCard(patientId: number) {
     const todayDhaka = new Date().toLocaleString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(0, 10)
+    setPriorLead(null); setPriorFromPhoneOnly(false); setDifferentPerson(false)
+    supabase.from('crm_leads').select(PRIOR_LEAD_COLUMNS).eq('patient_id', patientId)
+      .order('created_at', { ascending: true }).limit(50)
+      .then(({ data: leads }) => setPriorLead(toPriorLead(leads || [])))
     const [{ data }, { data: queueRows }] = await Promise.all([
       supabase.from('patient_master_view').select('*').eq('patient_id', patientId).single(),
       supabase
@@ -214,6 +251,7 @@ export default function LeadIntakePage() {
     ])
     if (data) {
       setPatientCard(data)
+      set('household_check', '')
       setOutboundQueueWarning((queueRows?.length ?? 0) > 0)
       setForm((f: any) => ({
         ...f,
@@ -254,12 +292,39 @@ export default function LeadIntakePage() {
   }
 
   function markNewPatient() {
+    setPriorLead(null); setPriorFromPhoneOnly(false); setDifferentPerson(false)
     setPatientCard(null)
     setOutboundQueueWarning(false)
     setMatches([])
     setLookupState('new')
     set('new_old_status', 'New')
   }
+
+  const lockedToPrior = !!priorLead && (
+    (lookupState === 'found' && !!patientCard && form.household_check === 'same_patient')
+    || (lookupState === 'new' && priorFromPhoneOnly && !differentPerson)
+  )
+  const lockedValue = (key: keyof PriorLead) => (lockedToPrior && priorLead?.[key]) ? String(priorLead[key]) : ''
+
+  // Fill the original values in while locked; clear them again if the agent then says
+  // the caller is someone else on this number.
+  const wasLockedRef = useRef(false)
+  useEffect(() => {
+    if (lockedToPrior && priorLead) {
+      setForm((f: any) => {
+        const next = { ...f, new_old_status: 'Old' }
+        for (const [formKey, priorKey] of LOCKED_FIELDS) if (priorLead[priorKey]) next[formKey] = priorLead[priorKey]
+        return next
+      })
+    } else if (wasLockedRef.current) {
+      setForm((f: any) => {
+        const next = { ...f }
+        for (const [formKey] of LOCKED_FIELDS) next[formKey] = (blankForm as any)[formKey]
+        return next
+      })
+    }
+    wasLockedRef.current = lockedToPrior
+  }, [lockedToPrior, priorLead])
 
   const requiresAppointmentFields = form.intake_outcome === 'appointment_booked'
   const isSuppressed = SUPPRESSED_OUTCOMES.includes(form.intake_outcome)
@@ -297,6 +362,11 @@ export default function LeadIntakePage() {
     const effectiveOutcome = form.intake_outcome
     const err = validate(effectiveOutcome)
     if (err) { savingRef.current = false; showToast(err); return }
+    if (lookupState === 'found' && patientCard && !form.household_check) {
+      savingRef.current = false
+      showToast('This phone belongs to a patient already. Choose whether the caller is that patient or a family member.')
+      return
+    }
 
     setSaving(true)
     let phase: 'duplicate check' | 'lead save' = 'duplicate check'
@@ -320,7 +390,7 @@ export default function LeadIntakePage() {
 
       phase = 'lead save'
       const autoPriority = defaultPriority(form.lead_bucket, form.urgency, effectiveOutcome)
-      const { error } = await awaitRpcWithDeadline(
+      const { data: saved, error } = await awaitRpcWithDeadline(
         (signal) => supabase.rpc('save_lead_intake', {
           payload: {
             patient_name: form.patient_name,
@@ -331,6 +401,9 @@ export default function LeadIntakePage() {
             call_direction: form.call_direction,
             source_channel: form.source_channel,
             meta_ad_id: form.meta_ad_id,
+            pasted_ad_name: form.pasted_ad_name,
+            household_check: lookupState === 'found' && patientCard ? form.household_check : '',
+            patient_id: lookupState === 'found' && patientCard && form.household_check === 'same_patient' ? patientCard.patient_id ?? '' : '',
             referral_name: form.referral_name,
             agent_name: form.agent_name,
             lead_bucket: form.lead_bucket,
@@ -357,9 +430,16 @@ export default function LeadIntakePage() {
       )
       if (error) throw error
 
-      if (effectiveOutcome === 'appointment_booked') showToast('Lead saved and appointment booked.')
-      else if (FOLLOWUP_QUEUE_OUTCOMES.includes(effectiveOutcome) || CALLBACK_OUTCOMES.includes(effectiveOutcome)) showToast('Lead saved and added to follow-up queue.')
-      else showToast('Lead saved.')
+      window.dispatchEvent(new Event('ekagra:lead-saved'))
+      const savedInfo = (saved ?? {}) as { is_repeat_contact?: boolean; ad_check_status?: string }
+      const extra = [
+        savedInfo.is_repeat_contact ? 'Saved as a repeat contact: this person had a lead in the last 30 days, so the ad stays with that lead.' : '',
+        savedInfo.ad_check_status === 'mismatch' ? 'The pasted ad name is a different ad from the chat; it is on the Data review page.' : '',
+        savedInfo.ad_check_status === 'name_not_found' ? 'The pasted ad name matches no ad in the list; it is on the Data review page.' : '',
+      ].filter(Boolean).join(' ')
+      if (effectiveOutcome === 'appointment_booked') showToast(`Lead saved and appointment booked. ${extra}`.trim())
+      else if (FOLLOWUP_QUEUE_OUTCOMES.includes(effectiveOutcome) || CALLBACK_OUTCOMES.includes(effectiveOutcome)) showToast(`Lead saved and added to follow-up queue. ${extra}`.trim())
+      else showToast(`Lead saved. ${extra}`.trim())
 
       const keepAgent = form.agent_name
       setForm({ ...blankForm, agent_name: keepAgent })
@@ -367,6 +447,8 @@ export default function LeadIntakePage() {
       setPatientIdQuery('')
       setNameQuery('')
       setPatientCard(null)
+      setPriorLead(null); setPriorFromPhoneOnly(false); setDifferentPerson(false)
+      wasLockedRef.current = false
       setOutboundQueueWarning(false)
       setMatches([])
       setLookupState('idle')
@@ -399,10 +481,17 @@ export default function LeadIntakePage() {
             <h1 className="text-2xl font-semibold">Lead Intake & Appointment</h1>
             <p className="text-sm text-slate-500">Fast patient intake, booking, and follow-up</p>
           </div>
-          <button type="button" onClick={refreshReferenceData} disabled={refreshingReferenceData}
-            className="border border-slate-300 px-3 py-2 rounded-md text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50">
-            {refreshingReferenceData ? 'Refreshing…' : 'Refresh reference data'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setShowMessenger(true)}
+              className="flex items-center gap-2 rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700">
+              Messenger leads
+              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-sky-700">{messengerCount}</span>
+            </button>
+            <button type="button" onClick={refreshReferenceData} disabled={refreshingReferenceData}
+              className="border border-slate-300 px-3 py-2 rounded-md text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+              {refreshingReferenceData ? 'Refreshing…' : 'Refresh reference data'}
+            </button>
+          </div>
         </div>
       </div>
 
@@ -474,6 +563,23 @@ export default function LeadIntakePage() {
           </div>
         )}
 
+        {lookupState === 'found' && patientCard && (
+          <fieldset className="border border-sky-200 bg-sky-50 rounded-lg px-4 py-3 text-sm text-slate-700">
+            <legend className="px-1 font-medium text-slate-800">Who is calling on this number? *</legend>
+            <div className="flex flex-wrap gap-4 mt-1">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="household_check" checked={form.household_check === 'same_patient'} onChange={() => set('household_check', 'same_patient')} />
+                This patient ({patientCard.patient_name || 'on file'})
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="household_check" checked={form.household_check === 'family_member'} onChange={() => set('household_check', 'family_member')} />
+                A family member or someone else using this phone
+              </label>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">A family member gets their own patient record, so two people are never mixed into one.</p>
+          </fieldset>
+        )}
+
         {outboundQueueWarning && (
           <div className="border border-amber-300 bg-amber-50 rounded-lg px-4 py-3 text-sm text-amber-800 flex items-start gap-3">
             <span className="mt-0.5 text-base leading-none">⚠</span>
@@ -484,7 +590,20 @@ export default function LeadIntakePage() {
           </div>
         )}
 
-        {lookupState === 'new' && (
+        {lookupState === 'new' && priorFromPhoneOnly && priorLead && (
+          <div className="border border-teal-200 bg-teal-50 rounded-lg px-4 py-3 text-sm text-slate-700 flex flex-wrap items-center gap-3">
+            <span>
+              {differentPerson
+                ? 'Saving as a different person on this number, with their own source and reason.'
+                : <>This number is already in the CRM as a lead from <span className="font-medium">{priorLead.first_date || 'earlier'}</span>. Its source and reason stay as first recorded.</>}
+            </span>
+            <button type="button" onClick={() => setDifferentPerson((v) => !v)} className="ml-auto text-xs text-teal-800 underline">
+              {differentPerson ? 'It is the same person' : 'A different person on this number'}
+            </button>
+          </div>
+        )}
+
+        {lookupState === 'new' && !priorFromPhoneOnly && (
           <div className="border border-slate-200 bg-slate-50 rounded-lg p-3 text-sm text-slate-600">
             No existing record found — this will be created as a <span className="font-medium">New Patient</span>.
           </div>
@@ -492,7 +611,25 @@ export default function LeadIntakePage() {
       </section>
 
       {/* Sections 2, 3, 4 side by side */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+      {/* New patients from Messenger: chats with no CRM lead yet, best first */}
+      {/* Messenger leads open in a side drawer, so the form below is always on screen. */}
+      {showMessenger && <div className="fixed inset-0 z-[60] bg-slate-900/40" onClick={() => setShowMessenger(false)} aria-hidden="true" />}
+      <aside aria-label="New patients from Messenger" aria-hidden={!showMessenger}
+        className={`fixed inset-y-0 right-0 z-[70] w-full max-w-xl overflow-y-auto border-l border-slate-200 bg-white p-5 shadow-2xl transition-transform duration-200 ${showMessenger ? 'translate-x-0' : 'translate-x-full invisible'}`}>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-800">New patients from Messenger</h2>
+          <button type="button" onClick={() => setShowMessenger(false)}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50">Close</button>
+        </div>
+        <MessengerCallList embedded onCount={setMessengerCount} onAddLead={(r) => {
+          prefillFromMessenger({ phone: r.phone, name: r.participant_name, meta_ad_id: r.meta_ad_id })
+          setShowMessenger(false)
+          showToast(`Filled from Messenger: ${r.participant_name || 'chat'}. Paste the ad name from Zernio to double-check.`)
+          document.getElementById('lead-details')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }} />
+      </aside>
+
+      <div id="lead-details" className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start scroll-mt-4">
         {/* Section 2: Lead Details */}
           <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
             <SectionTitle n={2} title="Lead Details" />
@@ -522,23 +659,45 @@ export default function LeadIntakePage() {
                 <SearchableSelect options={callDirectionOpts.options} value={form.call_direction} onChange={(v) => set('call_direction', v)} />
               </Field>
               <Field label="Source channel *">
-                <SearchableSelect options={sourceChannelOpts.options} value={form.source_channel} onChange={(v) => set('source_channel', v)} />
+                {lockedValue('source')
+                  ? <LockedValue v={lockedValue('source')} note={`Original source, from their first lead${priorLead?.first_date ? ` on ${priorLead.first_date}` : ''}`} />
+                  : <SearchableSelect options={sourceChannelOpts.options} value={form.source_channel} onChange={(v) => set('source_channel', v)} />}
               </Field>
           <Field label="Facebook Ad ID">
-            <SearchableSelect
-              options={metaAdOptions}
+            {lockedValue('meta_ad_id') ? <LockedValue v={lockedValue('meta_ad_id')} mono note="The ad from their first lead" /> : <>
+            <input
+              className="input font-mono"
+              inputMode="numeric"
+              placeholder="Filled from the Messenger list, or paste the ad number"
               value={form.meta_ad_id}
-              onChange={(v) => set('meta_ad_id', v)}
-              placeholder={metaAdOptions.length ? 'Select ad ID' : 'No ad IDs added yet'}
+              onChange={(e) => set('meta_ad_id', e.target.value.replace(/[^0-9]/g, ''))}
             />
+            {form.meta_ad_id && (
+              <p className="mt-1 text-xs text-slate-500">
+                {metaAdOptions.find((o) => o.value === form.meta_ad_id)?.label.split(' \u2014 ')[0] ?? 'Not in the ad list yet; it is still saved with the lead.'}
+              </p>
+            )}
+            </>}
+          </Field>
+          <Field label="Ad name from Zernio (paste)">
+            {lockedToPrior && (priorLead?.meta_ad_id || priorLead?.pasted_ad_name) ? <LockedValue v={priorLead?.pasted_ad_name || 'Not pasted on the first lead'} /> : <>
+            <input
+              className="input"
+              placeholder="Copy the ad name shown on the chat in Zernio"
+              value={form.pasted_ad_name}
+              onChange={(e) => set('pasted_ad_name', e.target.value)}
+            />
+            <AdNameCheck pasted={form.pasted_ad_name} adId={form.meta_ad_id} options={metaAdOptions} />
+            </>}
           </Field>
               <Field label="Doctor / referral name">
+                {lockedValue('referral_name') ? <LockedValue v={lockedValue('referral_name')} /> :
                 <input
                   className="input"
                   placeholder="e.g. Dr. Rahman or referring patient's name"
                   value={form.referral_name}
                   onChange={(e) => set('referral_name', e.target.value)}
-                />
+                />}
               </Field>
               <Field label="Call center agent">
                 <input className="input bg-slate-50 text-slate-600" value={form.agent_name} disabled title="Attributed automatically to your logged-in account" />
@@ -549,36 +708,45 @@ export default function LeadIntakePage() {
           {/* Section 3: Clinical / Reason */}
           <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
             <SectionTitle n={3} title="Clinical / Reason" />
+            {lockedToPrior && (
+              <p className="rounded-md bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600">
+                Already in the CRM, so the reason stays as recorded on their lead. Enter only the new appointment or follow-up.
+              </p>
+            )}
             <Field label="Lead bucket *">
+              {lockedValue('lead_bucket') ? <LockedValue v={lockedValue('lead_bucket')} /> :
               <div className="flex flex-wrap gap-2">
                 {leadBucketOpts.options.map((b) => (
                   <Chip key={b.value} active={form.lead_bucket === b.value} onClick={() => set('lead_bucket', b.value)}>{b.label}</Chip>
                 ))}
-              </div>
+              </div>}
             </Field>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Main concern *">
-                <SearchableSelect options={mainConcernOpts.options} value={form.main_concern} onChange={(v) => set('main_concern', v)} />
+                {lockedValue('main_problem') ? <LockedValue v={lockedValue('main_problem')} /> :
+                <SearchableSelect options={mainConcernOpts.options} value={form.main_concern} onChange={(v) => set('main_concern', v)} />}
               </Field>
               <Field label="Urgency *">
+                {lockedValue('urgency') ? <LockedValue v={lockedValue('urgency')} /> :
                 <div className="flex gap-2">
                   {urgencyOpts.options.map((u) => (
                     <Chip key={u.value} active={form.urgency === u.value} onClick={() => set('urgency', u.value)}>{u.label}</Chip>
                   ))}
-                </div>
+                </div>}
               </Field>
               <Field label="Diabetes">
+                {lockedValue('diabetes_status') ? <LockedValue v={lockedValue('diabetes_status')} /> :
                 <div className="flex gap-2">
                   <Chip active={form.diabetes_status === 'Yes'} onClick={() => set('diabetes_status', 'Yes')}>Yes</Chip>
                   <Chip active={form.diabetes_status === 'No'} onClick={() => set('diabetes_status', 'No')}>No</Chip>
-                </div>
+                </div>}
               </Field>
             </div>
             <Field label="Short notes">
               <textarea
                 className="input min-h-[70px]"
                 maxLength={300}
-                placeholder="Short reason for call or patient concern."
+                placeholder={lockedToPrior ? 'Short note about this call (optional).' : 'Short reason for call or patient concern.'}
                 value={form.notes}
                 onChange={(e) => set('notes', e.target.value)}
               />
@@ -796,6 +964,45 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
   )
 }
 
+type PriorLead = {
+  source: string | null; meta_ad_id: string | null; pasted_ad_name: string | null; referral_name: string | null
+  lead_bucket: string | null; main_problem: string | null; urgency: string | null; diabetes_status: string | null
+  first_date: string | null
+}
+const PRIOR_LEAD_COLUMNS = 'source,meta_ad_id,pasted_ad_name,referral_name,lead_bucket,main_problem,urgency,diabetes_status,created_at'
+// Form field and the earlier lead's value that fills it while the form is locked.
+const LOCKED_FIELDS: Array<[string, keyof PriorLead]> = [
+  ['source_channel', 'source'], ['meta_ad_id', 'meta_ad_id'], ['pasted_ad_name', 'pasted_ad_name'],
+  ['referral_name', 'referral_name'], ['lead_bucket', 'lead_bucket'], ['main_concern', 'main_problem'],
+  ['urgency', 'urgency'], ['diabetes_status', 'diabetes_status'],
+]
+// Attribution (source, ad, referral) comes from the person's first lead; the clinical
+// reason from the latest lead that recorded one.
+function toPriorLead(rows: any[]): PriorLead | null {
+  const leads = [...rows].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
+  if (!leads.length) return null
+  const val = (v: any) => (v === null || v === undefined || String(v).trim() === '') ? null : String(v).trim()
+  const first = (k: string) => { for (const l of leads) if (val(l[k])) return val(l[k]); return null }
+  const latest = (k: string) => { for (let i = leads.length - 1; i >= 0; i--) if (val(leads[i][k])) return val(leads[i][k]); return null }
+  const created = leads[0].created_at ? new Date(leads[0].created_at) : null
+  return {
+    source: first('source'), meta_ad_id: first('meta_ad_id'), pasted_ad_name: first('pasted_ad_name'), referral_name: first('referral_name'),
+    lead_bucket: latest('lead_bucket'), main_problem: latest('main_problem'), urgency: latest('urgency'), diabetes_status: latest('diabetes_status'),
+    first_date: created ? created.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }) : null,
+  }
+}
+
+function LockedValue({ v, note, mono }: { v: string; note?: string; mono?: boolean }) {
+  return (
+    <div>
+      <div className={`input bg-slate-100 text-slate-700 cursor-not-allowed flex items-center gap-2 ${mono ? 'font-mono' : ''}`} aria-readonly="true" title="Locked: already recorded for this caller">
+        <span aria-hidden="true">🔒</span><span className="truncate">{v}</span>
+      </div>
+      {note && <p className="mt-1 text-xs text-slate-500">{note}</p>}
+    </div>
+  )
+}
+
 function MiniInfo({ label, v }: { label: string; v: any }) {
   return (
     <div className="text-sm">
@@ -803,4 +1010,20 @@ function MiniInfo({ label, v }: { label: string; v: any }) {
       <div className="text-slate-800 font-medium">{v ?? '—'}</div>
     </div>
   )
+}
+
+
+// Compares the ad name pasted from Zernio with the ad picked above. The server makes the same
+// check on save and sends a disagreement to the Data review page.
+function AdNameCheck({ pasted, adId, options }: { pasted: string; adId: string; options: { label: string; value: string }[] }) {
+  const norm = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase()
+  if (!pasted.trim()) return null
+  const named = options.filter((o) => norm(o.label.split(' \u2014 ')[0] ?? '') === norm(pasted))
+  const picked = options.find((o) => o.value === adId)
+  let text = '', tone = 'text-slate-600'
+  if (!named.length) { text = 'No ad in the list has this exact name. Check for a typo, or it will go to Data review.'; tone = 'text-amber-700' }
+  else if (!adId) { text = named.length === 1 ? `Matches ${named[0].label}. It will be set as the ad on save.` : 'Several ads share this name; pick the ad above.'; tone = 'text-teal-700' }
+  else if (named.some((o) => o.value === adId)) { text = 'Matches the ad picked above.'; tone = 'text-teal-700' }
+  else { text = `Different from the ad picked above (${picked?.label ?? adId}). Check which is right before saving.`; tone = 'text-rose-700' }
+  return <p className={`mt-1 text-xs ${tone}`} role="status">{text}</p>
 }

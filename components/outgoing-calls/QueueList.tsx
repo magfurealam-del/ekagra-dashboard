@@ -5,9 +5,10 @@ import { CareTypeBadge } from '@/components/patient/CareTypeCard'
 import type { CareTypeInfo } from '@/components/patient/careType'
 
 export default function QueueList({
-  rows, loading, search, onSearch, quickFilter, onQuickFilter, selectedId, onSelect, careTypes,
+  rows, chatScores = {}, loading, search, onSearch, quickFilter, onQuickFilter, selectedId, onSelect, careTypes,
 }: {
   rows: any[]
+  chatScores?: Record<string, { score: number; grade: string }>
   loading: boolean
   search: string
   onSearch: (v: string) => void
@@ -109,8 +110,17 @@ export default function QueueList({
                 </div>
 
                 {/* Name + phone/location */}
-                <div className="mt-1 font-medium text-sm text-slate-800 truncate">
-                  {r.patient_name || 'Unknown'}
+                <div className="mt-1 flex items-center gap-1.5 font-medium text-sm text-slate-800 min-w-0">
+                  <span className="truncate">{r.patient_name || 'Unknown'}</span>
+                  {r.patient_id != null && chatScores[String(r.patient_id)] && (() => {
+                    const cs = chatScores[String(r.patient_id)]
+                    const tone = cs.grade === 'hot' ? 'bg-rose-100 text-rose-700' : cs.grade === 'warm' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600'
+                    return (
+                      <span className={`flex-shrink-0 text-[10px] font-semibold rounded px-1.5 py-0.5 ${tone}`} title="Messenger chat score">
+                        {cs.grade === 'hot' ? 'Hot' : cs.grade === 'warm' ? 'Warm' : 'Cold'} {cs.score}
+                      </span>
+                    )
+                  })()}
                 </div>
                 <div className="text-xs text-slate-500 truncate">
                   {r.phone}{r.final_location ? ` · ${r.final_location}` : ''}
