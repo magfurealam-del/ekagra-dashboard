@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
+import { SourceFunnels } from '@/components/admin/SourceFunnels'
 import { displayDate, formatMoney, formatNumber } from '@/lib/dashboard-presentation'
 import {
   FUNNEL_SOURCES,
@@ -60,12 +61,14 @@ function StepBars({ steps, tone, caption }: { steps: FunnelStep[]; tone: 'sky' |
 }
 
 export function PatientFunnel({ start, end, reloadKey }: { start: string; end: string; reloadKey: number }) {
+  const [view, setView] = useState<'one' | 'compare' | 'website'>('one')
   const [source, setSource] = useState<FunnelSource>('all')
   const [report, setReport] = useState<PatientFunnelReport | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
 
   useEffect(() => {
+    if (view !== 'one') return
     let active = true
     const controller = new AbortController()
     const timeout = window.setTimeout(() => controller.abort(), 15000)
@@ -94,7 +97,7 @@ export function PatientFunnel({ start, end, reloadKey }: { start: string; end: s
       controller.abort()
       window.clearTimeout(timeout)
     }
-  }, [start, end, source, reloadKey, retry])
+  }, [start, end, source, reloadKey, retry, view])
 
   const chats = useMemo(() => (report ? chatSteps(report) : null), [report])
   const split = !!report && hasNewReturningSplit(report)
@@ -108,9 +111,28 @@ export function PatientFunnel({ start, end, reloadKey }: { start: string; end: s
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Patient funnel</h2>
           <p className="mt-1 max-w-2xl text-sm text-slate-600">
-            From Messenger chats to phone numbers, leads, bookings, the first billed visit and repeat visits, for people whose first lead in {displayDate(start)} – {displayDate(end)} came from the chosen source.
+            From leads to bookings, the first billed visit and repeat visits, for people whose first lead was in {displayDate(start)} – {displayDate(end)}. Look at one source, all sources side by side, or the website steps.
           </p>
         </div>
+      </div>
+      <div role="group" aria-label="Funnel view" className="flex flex-wrap gap-2">
+        {([['one', 'One source'], ['compare', 'All sources side by side'], ['website', 'Website']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={view === key}
+            onClick={() => setView(key)}
+            className={`h-10 rounded-lg border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${view === key ? 'border-slate-900 bg-slate-900 text-white' : 'bg-white text-slate-700 hover:bg-slate-50'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {view !== 'one' ? (
+        <SourceFunnels start={start} end={end} reloadKey={reloadKey} view={view} />
+      ) : (
+      <>
+      <div className="flex flex-wrap items-end justify-between gap-4 sm:hidden">
         <label className="text-sm font-medium sm:hidden">
           Source
           <select
@@ -251,6 +273,8 @@ export function PatientFunnel({ start, end, reloadKey }: { start: string; end: s
           </div>
           <p className="text-xs text-slate-500">Live read {new Date(report.read_at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })} BDT. Revenue is the MIS net bill after discounts on final, matched invoices.</p>
         </>
+      )}
+      </>
       )}
     </section>
   )
