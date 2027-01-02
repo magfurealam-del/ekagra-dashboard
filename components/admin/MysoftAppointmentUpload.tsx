@@ -44,7 +44,7 @@ export default function MysoftAppointmentUpload() {
 
   const refresh = useCallback(async (selectedId?: number | null) => {
     const [{ data: receipts, error: historyError }, result] = await Promise.all([
-      supabase.rpc('mysoft_import_history', { p_before: null, p_limit: 15 }),
+      supabase.rpc('mysoft_import_history', { p_before: null, p_limit: 5 }),
       selectedId ? supabase.rpc('mysoft_appointment_import_summary', { p_import: selectedId }) : Promise.resolve({ data: null, error: null }),
     ])
     if (historyError) throw historyError
