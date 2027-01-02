@@ -676,6 +676,10 @@
     {
       "file": "20270102131500_call_center_insights.sql",
       "sha256": "ff96c09302beb8a390604040d54a83b38d88eba1e0b1919305f7ab0d89a9dba8"
+    },
+    {
+      "file": "20270102133500_chat_lead_match.sql",
+      "sha256": "6c53fa16fc993a8d2352b45b86aac000da33d76d3b8fef28acdb4af0f56b4ebc"
     }
   ]
 }

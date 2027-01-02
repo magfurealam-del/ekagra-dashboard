@@ -127,3 +127,19 @@ test('insights grids group hours into slots and weekdays', async () => {
   assert.deepEqual(numberToCall(got).map((x) => x.n), [10, 0, 0, 0, 5])
   assert.deepEqual(callbackSlots(got).map((x) => x.reachedShare), [null, null, null, 40, null, null])
 })
+
+test('chat funnel steps count hot and warm chats as prospects', async () => {
+  const { chatSteps, isChatFunnel } = await import('./call-center.ts')
+  const chat = {
+    from: '2026-12-26', to: '2027-01-01', matches: { zernio_link: 5 },
+    steps: { chats: 100, replied: 80, photo: 9, shared: 10, leads: 6, booked: 2, visited: 1, revenue: 500 },
+    by_grade: [
+      { k: 'hot', chats: 8, shared: 7, leads: 5, booked: 2, visited: 1, revenue: 500 },
+      { k: 'warm', chats: 30, shared: 3, leads: 1, booked: 0, visited: 0, revenue: 0 },
+      { k: 'cold', chats: 62, shared: 0, leads: 0, booked: 0, visited: 0, revenue: 0 },
+    ],
+    by_ad: [], by_agent: [],
+  }
+  assert.equal(isChatFunnel(chat), true)
+  assert.deepEqual(chatSteps(chat).map((s) => s.count), [100, 80, 38, 10, 6, 2, 1])
+})

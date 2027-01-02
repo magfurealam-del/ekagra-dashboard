@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
+import { ChatFunnel } from '@/components/admin/ChatFunnel'
 import { formatMoney, formatNumber } from '@/lib/dashboard-presentation'
 import {
   SLOTS,
@@ -10,6 +11,7 @@ import {
   callbackSlots,
   dayLabel,
   insightsOf,
+  isChatFunnel,
   numberToCall,
   replyBySlot,
   slotGrid,
@@ -259,6 +261,10 @@ export function CallCenter({ reloadKey }: { reloadKey: number }) {
           </table>
         </div>
       </Card>
+
+      {ins && isChatFunnel((ins as { chat?: unknown }).chat) && (
+        <ChatFunnel chat={(ins as unknown as { chat: Parameters<typeof ChatFunnel>[0]['chat'] }).chat} usdToBdt={122} showAgents />
+      )}
 
       {ins && grid && (
         <section className="space-y-4" aria-label="Granular performance">

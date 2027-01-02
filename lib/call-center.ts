@@ -359,3 +359,36 @@ export function callbackSlots(ins: CallCenterInsights) {
     return { key: s.key, label: s.label, n, reached, booked, reachedShare: n >= 10 ? share(reached, n) : null, bookedShare: n >= 10 ? share(booked, n) : null }
   })
 }
+
+// ---- Messenger funnel (cc_insights.chat, rebuilt at 7:04 AM Dhaka) ----
+
+export type ChatCounts = { chats: number; shared: number; leads: number; booked: number; visited: number; revenue: number }
+export type ChatFunnel = {
+  from: string
+  to: string
+  matches: Record<string, number>
+  steps: ChatCounts & { replied: number; photo: number }
+  by_grade: (ChatCounts & { k: string })[]
+  by_ad: (ChatCounts & { k: string; name: string | null; spend_usd: number | null })[]
+  by_agent: { k: string; leads: number; med_min: number | null; within_1h: number; hot: number; warm: number; booked: number; visited: number; revenue: number }[]
+}
+
+export function isChatFunnel(value: unknown): value is ChatFunnel {
+  const c = value as ChatFunnel | null
+  return !!c && typeof c === 'object' && !!c.steps && Array.isArray(c.by_grade) && Array.isArray(c.by_ad) && Array.isArray(c.by_agent)
+}
+
+export function chatSteps(c: ChatFunnel) {
+  const prospects = c.by_grade.filter((g) => g.k === 'hot' || g.k === 'warm').reduce((t, g) => t + num(g.chats), 0)
+  return [
+    { label: 'New chats', count: num(c.steps.chats) },
+    { label: 'Answered by a person', count: num(c.steps.replied) },
+    { label: 'Prospects (hot or warm grade)', count: prospects },
+    { label: 'Shared a phone number', count: num(c.steps.shared) },
+    { label: 'Became a CRM lead', count: num(c.steps.leads) },
+    { label: 'Booked', count: num(c.steps.booked) },
+    { label: 'Visit confirmed in MIS', count: num(c.steps.visited) },
+  ]
+}
+
+export const GRADE_LABELS: Record<string, string> = { hot: 'Hot', warm: 'Warm', cold: 'Cold', 'not graded': 'Not graded' }

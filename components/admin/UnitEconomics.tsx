@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
+import { ChatFunnel } from '@/components/admin/ChatFunnel'
+import { isChatFunnel } from '@/lib/call-center'
 import { clinicDate, displayDate, formatMoney, formatNumber } from '@/lib/dashboard-presentation'
 import {
   CHANNEL_LABELS,
@@ -276,6 +278,10 @@ export function UnitEconomics({ reloadKey }: { reloadKey: number }) {
           <div className="rounded-xl border bg-white p-5 text-sm text-slate-600">No doctor recommendations in these months.</div>
         )}
       </div>
+
+      {isChatFunnel((report as { chat?: unknown }).chat) && (
+        <ChatFunnel chat={(report as unknown as { chat: Parameters<typeof ChatFunnel>[0]['chat'] }).chat} usdToBdt={report.usd_to_bdt} />
+      )}
 
       <div>
         <h3 className="text-base font-semibold">Funnel for each main concern</h3>
