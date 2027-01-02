@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { adChats, isSourceFunnelsReport, orderedSources, rate, websiteSteps, type SourceFunnelsReport } from './source-funnels.ts'
+import { adFunnel, isSourceFunnelsReport, orderedSources, rate, websiteSteps, type SourceFunnelsReport } from './source-funnels.ts'
 
 const row = (key: string, n: Partial<Record<string, number>>) => ({
   key, leads: 0, leads_with_ad: 0, people: 0, new_people: 0, new_booked: 0, new_paying: 0,
@@ -25,10 +25,15 @@ test('orders every source and fills missing ones with zeros', () => {
   assert.equal(rows[0].new_people, 0)
 })
 
-test('ad chats combine Messenger and WhatsApp against spend', () => {
-  const a = adChats(report)
+test('the ad funnel counts Messenger, WhatsApp and hotline against spend', () => {
+  const a = adFunnel(report)
+  assert.equal(a.chatPaying, 40)
+  assert.equal(a.chatsOnlyCostUsd, 50)
   assert.equal(a.newPaying, 40)
-  assert.equal(a.costPerNewPayingUsd, 50)
+  const withHotline = adFunnel({ ...report, sources: [...report.sources, { ...report.sources[0], key: 'hotline', new_paying: 10, new_all_revenue: 0 }] })
+  assert.equal(withHotline.newPaying, 50)
+  assert.equal(withHotline.hotlinePaying, 10)
+  assert.equal(withHotline.costPerNewPayingUsd, 40)
   assert.equal(rate(21, 555), 3.8)
   assert.equal(rate(1, 0), null)
 })

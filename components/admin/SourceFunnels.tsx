@@ -6,7 +6,7 @@ import { displayDate, formatMoney, formatNumber } from '@/lib/dashboard-presenta
 import { formatUsd } from '@/lib/meta-exec'
 import {
   SOURCE_NAMES,
-  adChats,
+  adFunnel,
   isSourceFunnelsReport,
   orderedSources,
   rate,
@@ -41,7 +41,7 @@ const ROWS: { key: string; label: string; cell: (s: SourceFunnelRow) => React.Re
 
 function Compare({ report }: { report: SourceFunnelsReport }) {
   const sources = orderedSources(report)
-  const ads = adChats(report)
+  const ads = adFunnel(report)
   return (
     <div className="space-y-4">
       <div className="rounded-xl border bg-white p-4 sm:p-5">
@@ -79,14 +79,14 @@ function Compare({ report }: { report: SourceFunnelsReport }) {
       </div>
 
       <div className="rounded-xl border bg-white p-4 sm:p-5">
-        <h3 className="text-base font-semibold">Meta ad spend against ad chats</h3>
+        <h3 className="text-base font-semibold">Meta ad spend against the ad funnel</h3>
         <p className="mt-1 text-xs text-slate-600">
-          Meta ads pay for Messenger and WhatsApp chats together, so spend is compared with both sources combined. Hotline, website and referral leads have no ad spend here.
+          Meta ads bring people in through Messenger, WhatsApp and the hotline, since many call straight from an ad, so spend is compared with all three together. Some hotline callers come from referrals, signage or search, so the true cost sits between this and the chats-only figure.
         </p>
         <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
             ['Ad spend', formatUsd(ads.spendUsd)],
-            ['New paying patients', formatNumber(ads.newPaying)],
+            ['New paying patients', `${formatNumber(ads.newPaying)}`],
             ['Cost per new paying patient', formatUsd(ads.costPerNewPayingUsd)],
             ['Revenue per Tk 1 spent', ads.revenuePerTaka == null ? '—' : `Tk ${ads.revenuePerTaka.toFixed(1)}`],
           ].map(([label, value]) => (
@@ -97,7 +97,7 @@ function Compare({ report }: { report: SourceFunnelsReport }) {
           ))}
         </dl>
         <p className="mt-2 text-xs text-slate-500">
-          Spend from the Ekagra Health ad account through {report.latest_spend_date ? displayDate(report.latest_spend_date) : 'no date yet'}, at Tk {report.usd_to_bdt} a dollar.
+          Chats {formatNumber(ads.chatPaying)} and hotline {formatNumber(ads.hotlinePaying)} new paying patients; {formatUsd(ads.chatsOnlyCostUsd)} each counting chats only. Spend from the Ekagra Health ad account through {report.latest_spend_date ? displayDate(report.latest_spend_date) : 'no date yet'}, at Tk {report.usd_to_bdt} a dollar.
         </p>
       </div>
     </div>

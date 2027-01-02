@@ -59,17 +59,28 @@ export function rate(numerator: number, denominator: number) {
   return denominator > 0 ? Math.round((1000 * numerator) / denominator) / 10 : null
 }
 
-/** Ad chats: Messenger and WhatsApp together, the two sources Meta ad spend pays for. */
-export function adChats(report: SourceFunnelsReport) {
-  const rows = orderedSources(report).filter((s) => s.key === 'facebook' || s.key === 'whatsapp')
-  const newPaying = rows.reduce((t, s) => t + s.new_paying, 0)
-  const revenue = rows.reduce((t, s) => t + s.new_all_revenue, 0)
+/**
+ * The ad funnel: Messenger, WhatsApp and the hotline together, since people often call straight
+ * from a Meta ad. Chats-only figures leave the hotline out; the true cost sits between the two.
+ */
+export function adFunnel(report: SourceFunnelsReport) {
+  const rows = orderedSources(report)
+  const pick = (keys: string[]) => rows.filter((s) => keys.includes(s.key))
+  const total = (list: SourceFunnelRow[], k: 'new_paying' | 'new_all_revenue') => list.reduce((t, s) => t + s[k], 0)
+  const funnel = pick(['facebook', 'whatsapp', 'hotline'])
+  const chats = pick(['facebook', 'whatsapp'])
   const spendBdt = report.spend_usd * report.usd_to_bdt
+  const newPaying = total(funnel, 'new_paying')
+  const chatPaying = total(chats, 'new_paying')
+  const revenue = total(funnel, 'new_all_revenue')
   return {
     newPaying,
+    chatPaying,
+    hotlinePaying: newPaying - chatPaying,
     revenue,
     spendUsd: report.spend_usd,
     costPerNewPayingUsd: newPaying > 0 ? report.spend_usd / newPaying : null,
+    chatsOnlyCostUsd: chatPaying > 0 ? report.spend_usd / chatPaying : null,
     revenuePerTaka: spendBdt > 0 ? revenue / spendBdt : null,
   }
 }

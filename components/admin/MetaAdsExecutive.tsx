@@ -197,9 +197,9 @@ export function MetaAdsExecutive({ reloadKey }: { reloadKey: number }) {
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
             <Metric label="Ad spend" value={formatUsd(s.spendUsd)} note={`${formatMoney(s.spendBdt)} · ${prior ? `before ${formatUsd(prior.spendUsd)}` : 'no earlier period'}`} />
-            <Metric main label="New paying patients from ad chats" value={formatNumber(s.adNewPaying)} note={`Facebook and WhatsApp${earlier.length ? ` · median ${median(earlier.map((x) => x.adNewPaying))} in finished earlier periods` : ''}`} />
-            <Metric main label="Cost per new paying patient" value={formatUsd(s.costPerAdPatient)} note={earlier.length ? `median ${formatUsd(median(earlier.map((x) => x.costPerAdPatient ?? NaN)))} in finished earlier periods` : 'ad spend ÷ new ad chat patients'} />
-            <Metric main label="New-patient revenue per ad taka" value={s.firstRevenuePerTaka == null ? '—' : s.firstRevenuePerTaka.toFixed(2)} note={`${formatMoney(s.adFirstRevenue)} on first visits · ${s.allRevenuePerTaka == null ? '—' : s.allRevenuePerTaka.toFixed(2)} with later visits`} />
+            <Metric main label="New paying patients from the ad funnel" value={formatNumber(s.adFunnelNewPaying)} note={`chats ${formatNumber(s.adNewPaying)} · hotline ${formatNumber(s.hotlineNewPaying)}${earlier.length ? ` · median ${median(earlier.map((x) => x.adFunnelNewPaying))} in finished earlier periods` : ''}`} />
+            <Metric main label="Cost per new paying patient" value={formatUsd(s.costPerAdFunnelPatient)} note={`${formatUsd(s.costPerAdPatient)} counting chats only${earlier.length ? ` · median ${formatUsd(median(earlier.map((x) => x.costPerAdFunnelPatient ?? NaN)))} in finished earlier periods` : ''}`} />
+            <Metric main label="New-patient revenue per ad taka" value={s.adFunnelFirstRevenuePerTaka == null ? '—' : s.adFunnelFirstRevenuePerTaka.toFixed(2)} note={`${formatMoney(s.adFunnelFirstRevenue)} on first visits · ${s.adFunnelAllRevenuePerTaka == null ? '—' : s.adFunnelAllRevenuePerTaka.toFixed(2)} with later visits`} />
             <Metric label="New paying patients, all sources" value={formatNumber(s.allNewPaying)} note={`hotline ${formatNumber(s.hotlineNewPaying)} · ${formatUsd(s.spendPerNewPatient)} of ad spend each`} />
             <Metric label="Existing patients who paid" value={formatNumber(s.returningPaying)} note={`hotline ${formatNumber(s.hotlineReturningPaying)} · not counted as ad results`} />
           </div>
@@ -216,7 +216,7 @@ export function MetaAdsExecutive({ reloadKey }: { reloadKey: number }) {
                 <caption className="sr-only">Ad spend and new paying patients by period and source</caption>
                 <thead className="bg-slate-50 text-xs text-slate-600">
                   <tr>
-                    {['Period', 'Ad spend', 'New paying patients', 'Ad chats', 'Hotline', 'Ad cost each', 'Ad chat first visits', 'Hotline first visits', 'Existing patients'].map((h, i) => (
+                    {['Period', 'Ad spend', 'New paying patients', 'Ad chats', 'Hotline', 'Ad cost each', 'Chats only', 'Ad chat first visits', 'Hotline first visits', 'Existing patients'].map((h, i) => (
                       <th key={h} scope="col" className={`whitespace-nowrap p-3 ${i ? 'text-right' : 'text-left'}`}>{h}</th>
                     ))}
                   </tr>
@@ -246,7 +246,8 @@ export function MetaAdsExecutive({ reloadKey }: { reloadKey: number }) {
                         </td>
                         <td className="p-3 text-right tabular-nums">{formatNumber(x.adNewPaying)}</td>
                         <td className="p-3 text-right tabular-nums">{formatNumber(x.hotlineNewPaying)}</td>
-                        <td className="p-3 text-right tabular-nums">{formatUsd(x.costPerAdPatient)}</td>
+                        <td className="p-3 text-right tabular-nums">{formatUsd(x.costPerAdFunnelPatient)}</td>
+                        <td className="p-3 text-right tabular-nums text-slate-600">{formatUsd(x.costPerAdPatient)}</td>
                         <td className="p-3 text-right tabular-nums">{formatMoney(x.adFirstRevenue)}</td>
                         <td className="p-3 text-right tabular-nums">{formatMoney(hot?.new_first_revenue ?? 0)}</td>
                         <td className="p-3 text-right tabular-nums text-slate-600">{formatNumber(x.returningPaying)}</td>
@@ -256,7 +257,7 @@ export function MetaAdsExecutive({ reloadKey }: { reloadKey: number }) {
                 </tbody>
               </table>
             </div>
-            <p className="mt-2 text-xs text-slate-600">First visits are what new patients paid on their first bill day. Ad cost each is ad spend divided by new paying patients from Facebook and WhatsApp chats.</p>
+            <p className="mt-2 text-xs text-slate-600">First visits are what new patients paid on their first bill day. Ad cost each is ad spend divided by new paying patients from Messenger, WhatsApp and the hotline, since people often call straight from an ad. Chats only leaves the hotline out. Some hotline callers come from referrals, signage or search, so the true cost sits between the two.</p>
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
