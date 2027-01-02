@@ -516,6 +516,14 @@
     {
       "file": "20270102051000_meta_send_every_3_hours.sql",
       "sha256": "7ebcde11ba09f15ae9aaaf820e246f6ca9393cc7a2069c0c58182c2c7098ebe3"
+    },
+    {
+      "file": "20270102053500_meta_ad_results.sql",
+      "sha256": "3c929140315e4366b750d5ed6a53231a60c49ceb60ec1531f7e7cacaf107905d"
+    },
+    {
+      "file": "20270102054500_website_click_fields.sql",
+      "sha256": "2149b69382b6d112e3038505483847b3816e8b83cf0af78b6286cf8a9d4e9bbf"
     }
   ]
 }

@@ -43,6 +43,10 @@ function toZernioEvent(row: Row, suffix: string) {
       ...(row.gender ? { gender: String(row.gender) } : {}),
       ...(row.dob ? { dob: String(row.dob).slice(0, 10).replaceAll("-", "") } : {}),
       ...(row.city ? { city: String(row.city) } : {}),
+      // Website bookings: Facebook's click and browser codes, and Zernio's visitor code.
+      ...(row.meta_fbc ? { fbc: String(row.meta_fbc) } : {}),
+      ...(row.meta_fbp ? { fbp: String(row.meta_fbp) } : {}),
+      ...(row.zernio_visitor_id ? { visitorId: String(row.zernio_visitor_id) } : {}),
     },
   }
   if ((eventName === "Purchase" || eventName === "ReturnVisit") && row.value != null) {
@@ -58,13 +62,16 @@ function toZernioEvent(row: Row, suffix: string) {
   return event
 }
 
-// The same events without the source tag, used once if Zernio turns a batch down,
-// so the tag can never stop a send.
+// The same events without the source tag and website click codes, used once if Zernio
+// turns a batch down, so these extras can never stop a send.
 function withoutTag(event: Row) {
   const pd = { ...((event.platformData as Row) ?? {}) }
   delete pd.lead_source; delete pd.content_category
   const e = { ...event }
   if (Object.keys(pd).length) e.platformData = pd; else delete e.platformData
+  const u = { ...((e.user as Row) ?? {}) }
+  delete u.fbc; delete u.fbp; delete u.visitorId
+  e.user = u
   return e
 }
 
@@ -114,7 +121,7 @@ Deno.serve(async (req: Request) => {
     return Response.json({ status: "refused", reason: "zernio_settings_missing",
       missing: { ZERNIO_API_KEY: !apiKey, ZERNIO_PROFILE_ID: !profileId, ZERNIO_META_ACCOUNT_ID: !accountId, META_DATASET_ID: !datasetId } }, { status: 409 })
 
-  const cols = "id,event_id,event_name,event_time,action_source,normalized_phone,country,value,currency,lead_id,invoice_id,attempts,first_name,last_name,gender,dob,city,lead_source"
+  const cols = "id,event_id,event_name,event_time,action_source,normalized_phone,country,value,currency,lead_id,invoice_id,attempts,first_name,last_name,gender,dob,city,lead_source,meta_fbc,meta_fbp,zernio_visitor_id"
   // A test can re-use events already sent (resend_sent), to check a new field with Meta's test tool.
   const resend = mode === "test" && body.resend_sent === true
   const base = () => {
@@ -185,7 +192,7 @@ Deno.serve(async (req: Request) => {
       } catch (_e) {
         json = { error: "network_error" }
       }
-      const tagged = batch.some((e) => (e.platformData as Row | undefined)?.lead_source)
+      const tagged = batch.some((e) => (e.platformData as Row | undefined)?.lead_source || (e.user as Row).fbc || (e.user as Row).fbp || (e.user as Row).visitorId)
       if (ok || attempt || !tagged || (status !== 400 && status !== 422)) break
       batch = batch.map(withoutTag); tagDropped = true
     }
