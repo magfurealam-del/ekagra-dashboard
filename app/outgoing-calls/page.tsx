@@ -1,7 +1,7 @@
 'use client'
 export const dynamic = 'force-dynamic'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { parallelFetch, withTimeout } from '@/lib/withTimeout'
@@ -10,7 +10,7 @@ import SummaryBar from '@/components/outgoing-calls/SummaryBar'
 import QueueList from '@/components/outgoing-calls/QueueList'
 import PatientDetailPanel from '@/components/outgoing-calls/PatientDetailPanel'
 import OutcomePanel from '@/components/outgoing-calls/OutcomePanel'
-import { CATEGORY_LABEL, QUICK_FILTERS, CALL_TYPE_LABEL, callTypeForCategory, isProspectCategory, orderWithScorePriority, type ScorePriority } from '@/components/outgoing-calls/types'
+import { CATEGORY_LABEL, QUICK_FILTERS, matchesQuickFilter, CALL_TYPE_LABEL, callTypeForCategory, isProspectCategory, orderWithScorePriority, type ScorePriority } from '@/components/outgoing-calls/types'
 
 function todayDhaka() {
   const now = new Date()
@@ -297,16 +297,19 @@ export default function OutgoingCallsPage() {
     return Array.from(set)
   }, [rows])
 
+  // Care type for the queue chips: null when the patient has no billed visit,
+  // undefined until the care types have loaded.
+  const careTypeFor = useCallback((r: any): string | null | undefined =>
+    careTypes.size ? (careTypes.get(Number(r.patient_id))?.care_type ?? null) : undefined, [careTypes])
+
   const filteredRows = useMemo(() => {
-    const qf = QUICK_FILTERS.find((f) => f.key === quickFilter)
     return rows.filter((r) => {
       if (search) {
         const s = search.toLowerCase()
         const hay = `${r.patient_name ?? ''} ${r.phone ?? ''} ${r.patient_id ?? ''}`.toLowerCase()
         if (!hay.includes(s)) return false
       }
-      if (quickFilter === 'score_first' && !r.score_priority) return false
-      if (qf?.categories && !qf.categories.includes(r.category)) return false
+      if (!matchesQuickFilter(quickFilter, r, careTypeFor(r))) return false
       if (leadTypeFilter !== 'all' && r.category !== leadTypeFilter) return false
       if (callTypeFilter !== 'all' && callTypeForCategory(r.category) !== callTypeFilter) return false
       // Prospect calls are shared intake work, not owned by the scheduled
@@ -314,7 +317,14 @@ export default function OutgoingCallsPage() {
       if (agentFilter !== 'all' && !isProspectCategory(r.category) && r.assigned_agent !== agentFilter) return false
       return true
     })
-  }, [rows, search, quickFilter, leadTypeFilter, callTypeFilter, agentFilter])
+  }, [rows, search, quickFilter, leadTypeFilter, callTypeFilter, agentFilter, careTypeFor])
+
+  // How many rows each chip would show, so empty chips read as empty.
+  const quickCounts = useMemo(() => {
+    const out: Record<string, number> = {}
+    for (const f of QUICK_FILTERS) out[f.key] = rows.filter((r) => matchesQuickFilter(f.key, r, careTypeFor(r))).length
+    return out
+  }, [rows, careTypeFor])
 
   function handleSaved() {
     const completedAttemptId = selected?.attempt_id
@@ -415,6 +425,7 @@ export default function OutgoingCallsPage() {
             search={search}
             onSearch={setSearch}
             quickFilter={quickFilter}
+            quickCounts={quickCounts}
             onQuickFilter={setQuickFilter}
             selectedId={selected?.attempt_id ?? null}
             onSelect={setSelected}

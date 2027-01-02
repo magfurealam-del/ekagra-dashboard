@@ -40,3 +40,22 @@ test('score-first calls follow website bookings, highest score first, and the re
   assert.deepEqual(ordered.map((r) => r.queue_id), [2, 5, 3, 1])
   assert.equal(ordered[1].score_priority?.callback_score, 90)
 })
+
+test('queue chips: stage, category and care type', async () => {
+  const { matchesQuickFilter, QUICK_FILTERS } = await import('./types.ts')
+  const firstVisit = { category: 'no_show_7', score_priority: { patient_stage: 'first_visit_pending' } }
+  const mid = { category: 'cancelled_callback', score_priority: { patient_stage: 'mid_treatment' } }
+  const lead = { category: 'general_no_appt', score_priority: null }
+  assert.equal(matchesQuickFilter('all', lead), true)
+  assert.equal(matchesQuickFilter('score_first', lead), false)
+  assert.equal(matchesQuickFilter('first_visit', firstVisit), true)
+  assert.equal(matchesQuickFilter('first_visit', mid), false)
+  assert.equal(matchesQuickFilter('mid_treatment', mid), true)
+  assert.equal(matchesQuickFilter('no_show', firstVisit), true)
+  assert.equal(matchesQuickFilter('cancelled', mid), true)
+  assert.equal(matchesQuickFilter('leads', lead), true)
+  assert.equal(matchesQuickFilter('care_surgery', mid, 'surgery'), true)
+  assert.equal(matchesQuickFilter('care_never', lead, null), true)
+  assert.equal(matchesQuickFilter('care_never', lead, undefined), false)
+  assert.equal(QUICK_FILTERS.some((f) => f.key === 'healing'), false)
+})

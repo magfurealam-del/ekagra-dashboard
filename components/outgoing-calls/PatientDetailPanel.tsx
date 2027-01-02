@@ -6,6 +6,7 @@ import { CATEGORY_LABEL } from './types'
 import { formatWebsiteRequestTime } from '@/lib/website-request-time'
 import PatientContext from '@/components/patient/PatientContext'
 import { reasonList } from '@/components/patient/patientVisits'
+import { cleanProblemText } from '@/components/patient/keyFacts'
 
 function recommendedAction(row: any) {
   switch (row.category) {
@@ -187,7 +188,7 @@ export default function PatientDetailPanel({ row }: { row: any | null }) {
             </div>
             <div><span className="font-medium">Name:</span> {row.patient_name || lead?.lead_name || 'Not provided'}</div>
             <div><span className="font-medium">Phone:</span> {row.phone || lead?.phone || 'Not provided'}</div>
-            <div><span className="font-medium">Problem:</span> {row.booking_main_problem || lead?.main_problem || 'Not provided'}</div>
+            <div><span className="font-medium">Problem:</span> {cleanProblemText(row.booking_main_problem || lead?.main_problem) || 'Not provided'}</div>
             <div><span className="font-medium">Requested doctor:</span> {row.doctor_service || lead?.preferred_doctor || 'Not specified'}</div>
             <div><span className="font-medium">Preferred visit day:</span> {row.booking_preferred_visit_date || lead?.preferred_visit_date || 'Not specified'}</div>
           </div>

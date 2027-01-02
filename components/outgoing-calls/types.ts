@@ -154,22 +154,52 @@ export const CATEGORY_BADGE_TONE: Record<string, string> = {
 
 // ─── Quick-filter chips ────────────────────────────────────────────────────
 // Each filter maps to one or more categories. `undefined` categories = show all.
-export const QUICK_FILTERS: { key: string; label: string; categories?: string[] }[] = [
-  { key: 'all',           label: 'All' },
-  { key: 'score_first',   label: 'Score first' },
-  { key: 'website',       label: 'Website Appointment', categories: ['website_appointment_made'] },
-  { key: 'overdue',       label: 'Overdue (No-show 7d+)', categories: ['no_show_14','no_show_28'] },
-  { key: 'no_show_7',     label: 'No-show 7d',   categories: ['no_show_7'] },
-  { key: 'no_show_14',    label: 'No-show 14d',  categories: ['no_show_14'] },
-  { key: 'no_show_28',    label: 'No-show 28d',  categories: ['no_show_28'] },
-  { key: 'surgery',       label: 'Surgery',      categories: ['surgery_no_show'] },
-  { key: 'missed_followup', label: 'Missed Follow-up', categories: ['missed_followup_7','missed_followup_14','missed_followup_28'] },
-  { key: 'healing',       label: 'Healing',      categories: ['healing_overdue_4w','healing_overdue_8w','healing_overdue_old'] },
-  { key: 'wound',         label: 'Wound',        categories: ['wound_no_appt_7','wound_no_appt_14','wound_no_appt_28','wound_no_appt_old'] },
-  { key: 'screening',     label: 'Screening',    categories: ['screening_no_appt_7','screening_no_appt_14','screening_no_appt_28','screening_no_appt_old'] },
-  { key: 'general',       label: 'General',      categories: ['general_no_appt'] },
-  { key: 'high_priority', label: 'High Priority',categories: ['no_show_7','no_show_14','surgery_no_show'] },
+// Queue filters, in two rows: why we are calling, and what care the patient has had.
+// Agreed Dec 31 - Jan 2: score-first 100 a day; first-visit no-shows before
+// mid-treatment ones (clearly marked); cancellations follow the same rule; care
+// type (surgery, therapy, wound care, screening) from MIS bills. Healing and
+// surgery no-show lists are switched off upstream, so they have no chip.
+export type QuickFilter = {
+  key: string
+  label: string
+  group: 'why' | 'care'
+  categories?: string[]
+  stage?: string
+  careType?: string
+}
+const NO_SHOW = ['no_show_7', 'no_show_14', 'no_show_28', 'surgery_no_show']
+export const QUICK_FILTERS: QuickFilter[] = [
+  { key: 'all',             label: 'All',                 group: 'why' },
+  { key: 'score_first',     label: 'Score first',         group: 'why' },
+  { key: 'website',         label: 'Website bookings',    group: 'why', categories: ['website_appointment_made'] },
+  { key: 'first_visit',     label: 'First visit not done', group: 'why', stage: 'first_visit_pending' },
+  { key: 'mid_treatment',   label: 'Mid-treatment',       group: 'why', stage: 'mid_treatment' },
+  { key: 'no_show',         label: 'No-shows',            group: 'why', categories: NO_SHOW },
+  { key: 'cancelled',       label: 'Cancelled bookings',  group: 'why', categories: ['cancelled_callback'] },
+  { key: 'missed_followup', label: 'Missed follow-up',    group: 'why', categories: ['missed_followup_7', 'missed_followup_14', 'missed_followup_28'] },
+  { key: 'leads',           label: 'Leads, no booking',   group: 'why', categories: ['general_no_appt', 'wound_no_appt_7', 'wound_no_appt_14', 'wound_no_appt_28', 'wound_no_appt_old', 'screening_no_appt_7', 'screening_no_appt_14', 'screening_no_appt_28', 'screening_no_appt_old'] },
+  { key: 'care_surgery',    label: 'Surgery',             group: 'care', careType: 'surgery' },
+  { key: 'care_therapy',    label: 'Therapy',             group: 'care', careType: 'therapy' },
+  { key: 'care_wound',      label: 'Wound care',          group: 'care', careType: 'wound_care' },
+  { key: 'care_screening',  label: 'Screening',           group: 'care', careType: 'screening' },
+  { key: 'care_never',      label: 'Never visited',       group: 'care', careType: 'lead' },
 ]
+
+/** True when a queue row belongs under a quick filter chip. */
+export function matchesQuickFilter(
+  key: string,
+  row: { category?: string | null; score_priority?: { patient_stage?: string | null } | null },
+  careType?: string | null,
+): boolean {
+  const f = QUICK_FILTERS.find((q) => q.key === key)
+  if (!f || f.key === 'all') return true
+  if (f.key === 'score_first') return !!row.score_priority
+  if (f.categories && !f.categories.includes(String(row.category ?? ''))) return false
+  if (f.stage && row.score_priority?.patient_stage !== f.stage) return false
+  // careType: null = no billed visit on file; undefined = care types not loaded yet.
+  if (f.careType && (careType === undefined || (careType ?? 'lead') !== f.careType)) return false
+  return true
+}
 
 export function priorityBadges(row: any): { label: string; tone: string }[] {
   const badges: { label: string; tone: string }[] = []

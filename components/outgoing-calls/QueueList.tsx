@@ -3,9 +3,10 @@
 import { priorityBadges, QUICK_FILTERS, formatQueueDate, daysAgoLabel, PATIENT_STAGE_LABEL } from './types'
 import { CareTypeBadge } from '@/components/patient/CareTypeCard'
 import type { CareTypeInfo } from '@/components/patient/careType'
+import { cleanProblemText } from '@/components/patient/keyFacts'
 
 export default function QueueList({
-  rows, chatScores = {}, loading, search, onSearch, quickFilter, onQuickFilter, selectedId, onSelect, careTypes,
+  rows, chatScores = {}, loading, search, onSearch, quickFilter, onQuickFilter, quickCounts = {}, selectedId, onSelect, careTypes,
 }: {
   rows: any[]
   chatScores?: Record<string, { score: number; grade: string }>
@@ -14,6 +15,7 @@ export default function QueueList({
   onSearch: (v: string) => void
   quickFilter: string
   onQuickFilter: (v: string) => void
+  quickCounts?: Record<string, number>
   selectedId: number | null
   onSelect: (row: any) => void
   careTypes?: Map<number, CareTypeInfo>
@@ -32,21 +34,37 @@ export default function QueueList({
           value={search}
           onChange={(e) => onSearch(e.target.value)}
         />
-        <div className="flex flex-wrap gap-1.5">
-          {QUICK_FILTERS.map((f) => (
-            <button
-              key={f.key}
-              onClick={() => onQuickFilter(f.key)}
-              className={`text-xs px-2.5 py-1 rounded-md border transition-colors ${
-                quickFilter === f.key
-                  ? 'bg-teal-600 border-teal-600 text-white'
-                  : 'border-slate-200 text-slate-500 hover:bg-slate-50'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        {(['why', 'care'] as const).map((group) => (
+          <div key={group} role="group" aria-label={group === 'why' ? 'Why calling' : 'Care so far'} className="flex flex-wrap items-center gap-1.5">
+            <span className="w-full text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              {group === 'why' ? 'Why calling' : 'Care so far'}
+            </span>
+            {QUICK_FILTERS.filter((f) => f.group === group).map((f) => {
+              const n = quickCounts[f.key]
+              const active = quickFilter === f.key
+              return (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => onQuickFilter(f.key)}
+                  aria-pressed={active}
+                  className={`text-xs px-2.5 py-1 rounded-md border transition-colors ${
+                    active
+                      ? 'bg-teal-600 border-teal-600 text-white'
+                      : n === 0
+                        ? 'border-slate-100 text-slate-400 hover:bg-slate-50'
+                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  {f.label}
+                  {typeof n === 'number' && f.key !== 'all' && (
+                    <span className={`ml-1 tabular-nums ${active ? 'text-teal-100' : 'text-slate-400'}`}>{n}</span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        ))}
       </div>
 
       {/* ── scrollable list ── */}
@@ -131,7 +149,7 @@ export default function QueueList({
                 {(r.doctor_service || r.booking_main_problem || r.booking_preferred_visit_date) && (
                   <div className="mt-1 text-[11px] text-slate-500 space-y-0.5">
                     {r.doctor_service && <div><span className="font-medium text-slate-600">Doctor:</span> {r.doctor_service}</div>}
-                    {r.booking_main_problem && <div className="truncate"><span className="font-medium text-slate-600">Problem:</span> {r.booking_main_problem}</div>}
+                    {r.booking_main_problem && <div className="truncate"><span className="font-medium text-slate-600">Problem:</span> {cleanProblemText(r.booking_main_problem) ?? r.booking_main_problem}</div>}
                     {r.booking_preferred_visit_date && <div><span className="font-medium text-slate-600">Preferred:</span> {formatQueueDate(r.booking_preferred_visit_date)}</div>}
                   </div>
                 )}

@@ -218,66 +218,115 @@ function apptTone(status: string | null): string {
   return APPT_TONE[key] ?? 'bg-sky-100 text-sky-800'
 }
 
-/** The first thing an agent reads: problem, doctor, appointment, why calling, last contact, warmth. */
+/**
+ * The first thing an agent reads. Left: problem, doctors, appointment, why calling.
+ * Right: first and last visit, care done, first and last contact with who made it.
+ */
 function KeyFactsCard({ facts, warmth, variant }: { facts: KeyFacts; warmth: Warmth | null; variant: Variant }) {
   const [now] = useState(() => Date.now())
   const band = warmth ? warmthBandOf(warmth.score) : null
-  const last = facts.lastContact
-  const lastAgo = last ? relativeTime(last.at, now) : ''
+  const label = 'pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500'
+  const ago = (at: string) => {
+    const r = relativeTime(at, now)
+    return r ? <span className="text-slate-500"> ({r})</span> : null
+  }
+  const contact = (c: KeyFacts['lastContact'], empty: string) => c ? (
+    <>
+      <span className="font-semibold">{formatDhakaDate(c.at)}</span>{ago(c.at)}
+      <span className="block text-slate-700">{c.what}{c.agent ? <> · by <span className="font-medium">{c.agent}</span></> : ''}</span>
+    </>
+  ) : <span className="text-slate-400">{empty}</span>
+  const visit = (v: KeyFacts['firstVisit']) => v ? (
+    <>
+      <span className="font-semibold">{formatDhakaDate(v.date)}</span>{ago(`${v.date}T12:00:00+06:00`)}
+      <span className="block text-slate-700">{v.what}{v.doctor ? ` · ${v.doctor}` : ''}</span>
+    </>
+  ) : null
+  // Doctors the bookings were for; fall back to the one doctor we know of.
+  const doctors = facts.doctorsBooked.length
+    ? facts.doctorsBooked
+    : facts.doctor ? [{ name: facts.doctor, count: 0 }] : []
   return (
     <section
       aria-label="Key facts"
       className={`rounded-lg border-2 border-slate-300 bg-white ${variant === 'page' ? 'mb-4 p-4' : 'mb-3 p-3'}`}
     >
       <div className="flex items-start gap-3">
-        <dl className="grid min-w-0 flex-1 grid-cols-[84px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
-          <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Problem</dt>
-          <dd className="text-base font-bold leading-snug text-slate-900">{facts.problem ?? <span className="text-sm font-normal text-slate-400">Not recorded</span>}</dd>
-          {facts.interest && (
-            <>
-              <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Asked about</dt>
-              <dd className="text-base font-bold leading-snug text-slate-900">{facts.interest}</dd>
-            </>
-          )}
-          <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Doctor</dt>
-          <dd className="text-base font-bold leading-snug text-slate-900">
-            {facts.doctor ?? (
-              <span className="text-sm font-normal text-slate-400">
-                {facts.appointment ? 'Not recorded' : 'Not picked yet, no appointment booked'}
-              </span>
-            )}
-          </dd>
-          <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Appointment</dt>
-          <dd className="text-sm text-slate-800">
-            {facts.appointment ? (
-              <span className="flex flex-wrap items-center gap-1.5">
-                <span className="font-semibold">{formatDhakaDate(facts.appointment.date)}{facts.appointment.time ? `, ${facts.appointment.time}` : ''}</span>
-                {facts.appointment.status && (
-                  <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${apptTone(facts.appointment.status)}`}>{humanize(facts.appointment.status)}</span>
-                )}
-                {facts.appointment.doctor && facts.appointment.doctor !== facts.doctor && (
-                  <span className="text-slate-500">with {facts.appointment.doctor}</span>
-                )}
-              </span>
-            ) : <span className="text-slate-400">None booked</span>}
-          </dd>
-          {facts.reason && (
-            <>
-              <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Why calling</dt>
-              <dd className="text-sm text-slate-800">{facts.reason}</dd>
-            </>
-          )}
-          <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Last contact</dt>
-          <dd className="text-sm text-slate-800">
-            {last ? (
+        <div className="grid min-w-0 flex-1 gap-x-6 gap-y-3 xl:grid-cols-2">
+          <dl className="grid min-w-0 grid-cols-[96px_minmax(0,1fr)] content-start gap-x-3 gap-y-1.5">
+            <dt className={label}>Problem</dt>
+            <dd className="text-base font-bold leading-snug text-slate-900">{facts.problem ?? <span className="text-sm font-normal text-slate-400">Not recorded</span>}</dd>
+            {facts.interest && (
               <>
-                <span className="font-semibold">{formatDhakaDate(last.at)}</span>
-                {lastAgo && <span className="text-slate-500"> ({lastAgo})</span>}
-                {' · '}{humanize(last.what)}{last.agent ? ` · by ${last.agent}` : ''}
+                <dt className={label}>Asked about</dt>
+                <dd className="text-base font-bold leading-snug text-slate-900">{facts.interest}</dd>
               </>
-            ) : <span className="text-slate-400">No calls or messages yet</span>}
-          </dd>
-        </dl>
+            )}
+            <dt className={label}>{facts.doctorsBooked.length > 1 ? 'Doctors booked' : 'Doctor'}</dt>
+            <dd className="text-base font-bold leading-snug text-slate-900">
+              {doctors.length ? (
+                <ul className="space-y-0.5">
+                  {doctors.map((d) => (
+                    <li key={d.name}>
+                      {d.name}
+                      {d.count > 1 && <span className="ml-1 text-sm font-normal text-slate-500">{d.count} bookings</span>}
+                      {d.count === 0 && <span className="ml-1 text-sm font-normal text-slate-500">asked for, not booked</span>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <span className="text-sm font-normal text-slate-400">
+                  {facts.appointment ? 'Not recorded' : 'Not picked yet, no appointment booked'}
+                </span>
+              )}
+            </dd>
+            <dt className={label}>Appointment</dt>
+            <dd className="text-sm text-slate-800">
+              {facts.appointment ? (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold">{formatDhakaDate(facts.appointment.date)}{facts.appointment.time ? `, ${facts.appointment.time}` : ''}</span>
+                  {facts.appointment.status && (
+                    <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${apptTone(facts.appointment.status)}`}>{humanize(facts.appointment.status)}</span>
+                  )}
+                  {facts.appointment.doctor && <span className="text-slate-500">with {facts.appointment.doctor}</span>}
+                </span>
+              ) : <span className="text-slate-400">None booked</span>}
+            </dd>
+            {facts.reason && (
+              <>
+                <dt className={label}>Why calling</dt>
+                <dd className="text-sm text-slate-800">{facts.reason}</dd>
+              </>
+            )}
+          </dl>
+          <dl className="grid min-w-0 grid-cols-[96px_minmax(0,1fr)] content-start gap-x-3 gap-y-1.5 border-slate-100 text-sm text-slate-800 xl:border-l xl:pl-6">
+            <dt className={label}>First visit</dt>
+            <dd>{visit(facts.firstVisit) ?? <span className="text-slate-400">No billed visit yet</span>}</dd>
+            {facts.lastVisit && (
+              <>
+                <dt className={label}>Last visit</dt>
+                <dd>{visit(facts.lastVisit)}<span className="block text-xs text-slate-500">{facts.visitCount} visits in all</span></dd>
+              </>
+            )}
+            {facts.careDone.length > 0 && (
+              <>
+                <dt className={label}>Care done</dt>
+                <dd className="flex flex-wrap gap-1">
+                  {facts.careDone.map((c) => (
+                    <span key={c.key} className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs font-medium text-slate-700"
+                      title={`Last ${formatDhakaDate(`${c.last}T12:00:00+06:00`)}`}>
+                      {c.label}{c.count > 1 ? ` ×${c.count}` : ''}
+                    </span>
+                  ))}
+                </dd>
+              </>
+            )}
+            <dt className={label}>First contact</dt>
+            <dd>{contact(facts.firstContact, 'Not recorded')}</dd>
+            <dt className={label}>Last contact</dt>
+            <dd>{contact(facts.lastContact, 'No calls or messages yet')}</dd>
+          </dl>
+        </div>
         {warmth && band && (
           <div className={`shrink-0 rounded-md border px-2.5 py-1.5 text-center ${WARMTH_TONE[band]}`} title={warmth.reasons.join(' · ')}>
             <div className="text-2xl font-bold leading-none tabular-nums">{Math.round(warmth.score)}</div>

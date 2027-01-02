@@ -60,3 +60,35 @@ test('doctor wanted at Lead intake shows when nothing was booked', () => {
   })
   assert.equal(f.doctor, 'Dr. N')
 })
+
+test('website problem text drops the glued-on preferred time', async () => {
+  const { cleanProblemText } = await import('./keyFacts.ts')
+  assert.equal(cleanProblemText('Wound in feet Diabetic patientnPreferred time: Saturday, 2 January 2027 (9:00 AM – 5:00 PM)'), 'Wound in feet Diabetic patient')
+  assert.equal(cleanProblemText('Foot pain\nPreferred time: Monday'), 'Foot pain')
+  assert.equal(cleanProblemText('Foot pain\\nPreferred time: Monday'), 'Foot pain')
+  assert.equal(cleanProblemText('Burning feet'), 'Burning feet')
+  assert.equal(cleanProblemText('  '), null)
+})
+
+test('summary card: first and last visit, contacts with who, doctors booked and care done', () => {
+  const timeline = [
+    { at: '2026-07-25T05:00:00Z', source: 'crm_leads', kind: 'lead', author: 'Fatema', meta: { channel: 'Hotline', main_problem: 'Dressing' } },
+    { at: '2026-09-20T05:00:00Z', source: 'outgoing_call_attempts', kind: 'call', direction: 'out', author: 'Mitu', meta: { outcome: 'not_reached' } },
+    { at: '2026-08-01T05:00:00Z', source: 'crm_appointments', kind: 'appointment', meta: { appointment_date: '2026-08-02', doctor: 'Dr. A' } },
+    { at: '2026-08-10T05:00:00Z', source: 'crm_appointments', kind: 'appointment', meta: { appointment_date: '2026-08-12', doctor: 'Dr. B' } },
+    { at: '2026-09-01T05:00:00Z', source: 'crm_appointments', kind: 'appointment', meta: { appointment_date: '2026-09-03', doctor: 'Dr. A' } },
+  ] as TimelineItem[]
+  const visits = [
+    { date: '2026-08-02', doctor: 'Dr. A', admitted: false, kinds: ['consult', 'screening'], items: [] },
+    { date: '2026-08-12', doctor: 'Dr. B', admitted: true, kinds: ['surgery'], items: [] },
+    { date: '2026-09-03', doctor: 'Dr. A', admitted: false, kinds: ['wound_care'], items: [] },
+  ]
+  const f = buildKeyFacts({ timeline, visits, summary: null })
+  assert.deepEqual(f.firstVisit, { date: '2026-08-02', doctor: 'Dr. A', what: 'Foot check' })
+  assert.equal(f.lastVisit?.date, '2026-09-03')
+  assert.equal(f.visitCount, 3)
+  assert.deepEqual(f.doctorsBooked, [{ name: 'Dr. A', count: 2 }, { name: 'Dr. B', count: 1 }])
+  assert.deepEqual(f.careDone.map((c) => `${c.label} ${c.count}`), ['Surgery 1', 'Admitted 1', 'Dressing 1', 'Screening 1', 'Doctor visit 1'])
+  assert.deepEqual(f.firstContact, { at: '2026-07-25T05:00:00Z', what: 'Hotline lead', agent: 'Fatema' })
+  assert.deepEqual(f.lastContact, { at: '2026-09-20T05:00:00Z', what: 'Call: not reached', agent: 'Mitu' })
+})
