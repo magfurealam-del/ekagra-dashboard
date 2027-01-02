@@ -76,7 +76,7 @@ export function MetaAdsExecutive({ reloadKey }: { reloadKey: number }) {
     setReport(null)
     setError('')
     Promise.resolve(
-      supabase.rpc('get_meta_exec_dashboard', { p_period_type: periodType, p_limit: periodType === 'week' ? 12 : 6 }).abortSignal(controller.signal),
+      supabase.rpc('get_meta_exec_dashboard', { p_period_type: periodType, p_limit: periodType === 'week' ? 12 : 10 }).abortSignal(controller.signal),
     )
       .then(({ data, error }) => {
         if (!active) return

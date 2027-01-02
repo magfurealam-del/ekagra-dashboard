@@ -660,6 +660,14 @@
     {
       "file": "20270102113041_unit_economics.sql",
       "sha256": "6ae973ef7b852522649891e65c38817edf12f2a2cb7fd25c3b3cb82e72ce82bd"
+    },
+    {
+      "file": "20270102121500_meta_account_daily.sql",
+      "sha256": "bef215d03de9f407691eaa8d3d6dc03bbff79308d7d5c848992854c70ec5faf1"
+    },
+    {
+      "file": "20270102122500_meta_spend_from_may.sql",
+      "sha256": "b65a32d38dee76727765ea94ea1a7013ab21325865d35b52995673d4242899f6"
     }
   ]
 }
