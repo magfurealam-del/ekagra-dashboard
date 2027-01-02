@@ -7,22 +7,26 @@ import DoctorDatePicker from '@/components/DoctorDatePicker'
 import { useBookingDoctors, useDoctorBooking, slotLabel } from '@/hooks/useDoctorBooking'
 import { useDropdownOptions } from '@/hooks/useDropdownOptions'
 import { BRANCHES, OUTCOMES, OutcomeCode } from './types'
+import { cleanProblemText } from '@/components/patient/keyFacts'
+import { normalizeBdPhone } from '@/lib/phone'
+import { originalSourceLine, pickOriginalLead, type OriginalLead } from './originalSource'
 
 type SaveState = 'idle' | 'saving' | 'success' | 'failed' | 'stale'
 
-function buildOutboundWhatsAppMessage(row: any, details: { doctor: string; apptDate: string; apptTime: string; serviceType: string; branch: string; agentName: string }): string {
+function buildOutboundWhatsAppMessage(row: any, details: { doctor: string; apptDate: string; apptTime: string; serviceType: string; branch: string; agentName: string }, original: OriginalLead | null, area: string | null): string {
   const date = details.apptDate ? new Date(`${details.apptDate}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'numeric', year: '2-digit' }) : '—'
   return [
     'Entry Type: Outbound Call',
     `Patient Name: ${row.patient_name || '—'}`,
     `Contact Number: ${row.phone || '—'}`,
-    `Source: ${row.source || row.source_channel || '—'}`,
+    // The original source from the first lead, so the booking is not read as a new source.
+    `Source: ${originalSourceLine(original, row.source || row.source_channel)}`,
     `Appointment Date: ${date}`,
     `Appointment Time: ${details.apptTime || '—'}`,
     `Appointment For: ${details.serviceType || '—'}`,
     `Doctor/Service: ${details.doctor || '—'}`,
-    `Coming From: ${row.final_location || row.location || '—'}`,
-    `Patient Concern: ${row.reason || row.main_problem || '—'}`,
+    `Coming From: ${row.final_location || row.location || area || '—'}`,
+    `Patient Concern: ${cleanProblemText(row.booking_main_problem) || cleanProblemText(row.reason || row.main_problem) || '—'}`,
   ].join('\n')
 }
 
@@ -54,6 +58,28 @@ export default function OutcomePanel({
   const reasonOptions = useDropdownOptions('intake_no_appointment_reason')
   const serviceOptions = useDropdownOptions('service_type')
   const branchOptions = useDropdownOptions('branch')
+  // First CRM lead for this person: the source every booking keeps.
+  const [original, setOriginal] = useState<{ key: string; lead: OriginalLead | null; area: string | null } | null>(null)
+  const originalKey = row ? `${row.patient_id ?? ''}|${row.phone ?? ''}` : ''
+  useEffect(() => {
+    if (!row || (!row.patient_id && !row.phone)) return
+    let cancelled = false
+    const key = `${row.patient_id ?? ''}|${row.phone ?? ''}`
+    const phone = row.phone ? normalizeBdPhone(String(row.phone)) : ''
+    const filters = [row.patient_id ? `patient_id.eq.${Number(row.patient_id)}` : '', phone.length > 8 ? `phone_normalized.eq.${phone}` : ''].filter(Boolean).join(',')
+    void Promise.all([
+      supabase.from('crm_leads')
+        .select('id, source, created_at, agent_name, lead_bucket, pasted_ad_name, validated_meta_ad_id, meta_ad_id')
+        .or(filters).order('created_at', { ascending: true }).limit(1),
+      row.patient_id ? supabase.from('patients').select('area').eq('id', row.patient_id).maybeSingle() : Promise.resolve({ data: null }),
+    ]).then(([leads, p]) => {
+      if (cancelled) return
+      setOriginal({ key, lead: pickOriginalLead(leads.data), area: (p.data as { area?: string | null } | null)?.area ?? null })
+    })
+    return () => { cancelled = true }
+  }, [row?.patient_id, row?.phone]) // eslint-disable-line react-hooks/exhaustive-deps
+  const originalLead = original?.key === originalKey ? original.lead : null
+  const originalArea = original?.key === originalKey ? original.area : null
 
 
   useEffect(() => {
@@ -79,7 +105,7 @@ export default function OutcomePanel({
   }
 
   const def = OUTCOMES.find((o) => o.code === selected)
-  const whatsappMessage = buildOutboundWhatsAppMessage(row, { doctor, apptDate, apptTime, serviceType, branch, agentName })
+  const whatsappMessage = buildOutboundWhatsAppMessage(row, { doctor, apptDate, apptTime, serviceType, branch, agentName }, originalLead, originalArea)
 
   async function copyWhatsAppMessage() {
     try {
@@ -158,6 +184,20 @@ export default function OutcomePanel({
   return (
     <div className="bg-white rounded-xl border border-slate-200 h-full overflow-y-auto p-4 space-y-4">
       <h3 className="text-sm font-semibold text-slate-700">Call Outcome</h3>
+      {/* The first lead's source stays the source: this call adds no new one. */}
+      <div className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-700">
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Original source</div>
+        {originalLead ? (
+          <>
+            <div className="font-semibold text-slate-900">{originalSourceLine(originalLead)}</div>
+            <div className="text-slate-500">
+              {[originalLead.agent_name ? `by ${originalLead.agent_name}` : null, originalLead.ad ? `ad ${originalLead.ad}` : null].filter(Boolean).join(' · ') || 'Kept on any booking from this call'}
+            </div>
+          </>
+        ) : (
+          <div className="text-slate-500">{original?.key === originalKey ? 'No earlier lead found' : 'Loading…'}</div>
+        )}
+      </div>
       <div>
         <div className="text-xs text-slate-500 mb-1.5">Select outcome (one-click)</div>
         <div className="grid grid-cols-2 gap-2">

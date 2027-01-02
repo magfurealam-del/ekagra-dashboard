@@ -652,6 +652,10 @@
     {
       "file": "20270102072630_source_funnels.sql",
       "sha256": "adfe4966d777f8027bcf42c4a4b14af7512568b00a24656ed1ef27949c752257"
+    },
+    {
+      "file": "20270102090000_outbound_booking_keeps_original_lead.sql",
+      "sha256": "4d2a1ed0556946f2576094d912e71d25e238aa16cc04692ec1c30e85b9dcac8c"
     }
   ]
 }
