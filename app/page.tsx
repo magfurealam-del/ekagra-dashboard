@@ -483,9 +483,9 @@ export default function LeadIntakePage() {
           </div>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setShowMessenger(true)}
-              className="flex items-center gap-2 rounded-md bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700">
+              className="flex items-center gap-2 rounded-md border border-teal-600 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-800 hover:bg-teal-100">
               Messenger leads
-              <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-sky-700">{messengerCount}</span>
+              <span className="rounded-full bg-teal-600 px-2 py-0.5 text-xs font-bold tabular-nums text-white">{messengerCount}</span>
             </button>
             <button type="button" onClick={refreshReferenceData} disabled={refreshingReferenceData}
               className="border border-slate-300 px-3 py-2 rounded-md text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50">
@@ -615,7 +615,7 @@ export default function LeadIntakePage() {
       {/* Messenger leads open in a side drawer, so the form below is always on screen. */}
       {showMessenger && <div className="fixed inset-0 z-[60] bg-slate-900/40" onClick={() => setShowMessenger(false)} aria-hidden="true" />}
       <aside aria-label="New patients from Messenger" aria-hidden={!showMessenger}
-        className={`fixed inset-y-0 right-0 z-[70] w-full max-w-xl overflow-y-auto border-l border-slate-200 bg-white p-5 shadow-2xl transition-transform duration-200 ${showMessenger ? 'translate-x-0' : 'translate-x-full invisible'}`}>
+        className={`fixed inset-y-0 right-0 z-[70] w-full max-w-xl overflow-y-auto border-l border-slate-200 bg-[#f6f8fa] p-5 shadow-2xl transition-transform duration-200 ${showMessenger ? 'translate-x-0' : 'translate-x-full invisible'}`}>
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-base font-semibold text-slate-800">New patients from Messenger</h2>
           <button type="button" onClick={() => setShowMessenger(false)}
