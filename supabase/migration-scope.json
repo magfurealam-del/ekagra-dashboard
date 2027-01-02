@@ -648,6 +648,10 @@
     {
       "file": "20270102071036_patient_funnel_new_returning.sql",
       "sha256": "d979d1cfeafe9532a973c6038d8198a9f7c492e000e178e2e1e5df94a3b50523"
+    },
+    {
+      "file": "20270102072630_source_funnels.sql",
+      "sha256": "adfe4966d777f8027bcf42c4a4b14af7512568b00a24656ed1ef27949c752257"
     }
   ]
 }
