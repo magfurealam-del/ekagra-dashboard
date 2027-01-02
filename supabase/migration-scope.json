@@ -624,6 +624,10 @@
     {
       "file": "20270102071500_keep_original_lead_source.sql",
       "sha256": "2ef201bbdd98425dd7cc916a82d4cfd69c8072e08f8332e17bed01a257a7cc47"
+    },
+    {
+      "file": "20270102080500_website_lead_phone_fix_and_anon_tidy.sql",
+      "sha256": "1fa63025f14061d2bde44d54f9e2e9c21b9358f90ceb4171d835b040e3e479e5"
     }
   ]
 }

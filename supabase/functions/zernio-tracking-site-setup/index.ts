@@ -3,8 +3,10 @@ import { createClient } from "@supabase/supabase-js"
 
 // One-time setup, Jan 2: makes the Zernio tracking site for ekagrahospital.com (or reuses it)
 // and returns its public tag, which the website team puts on every page. The tag sets the
-// _zid visitor id that the booking form saves as zernio_visitor_id. Reads only; no forwarding
-// rule is added, so the site's existing Meta pixel keeps reporting page views on its own.
+// _zid visitor id that the booking form saves as zernio_visitor_id. No forwarding rule is
+// added, so the site's existing Meta pixel keeps reporting page views on its own.
+// Jan 2, Magfur: form lead capture is turned off on the site (captureLeads false), because
+// bookings already reach the CRM and forms can hold health details.
 
 type Row = Record<string, unknown>
 const rec = (v: unknown): Row => v && typeof v === "object" && !Array.isArray(v) ? v as Row : {}
@@ -48,7 +50,16 @@ Deno.serve(async (req: Request) => {
   const listed = rec(await list.json().catch(() => ({})))
   const sites = Array.isArray(listed.data) ? listed.data.map(rec) : []
   const found = sites.find((s) => Array.isArray(s.domains) && s.domains.some((d) => String(d).replace(/^www\./, "") === HOST))
-  if (found) return Response.json({ status: "ok", created: false, site: pick(found) })
+  if (found) {
+    const upd = await fetch(`${API}/tracking/sites/${encodeURIComponent(String(found.id))}`, {
+      method: "PATCH", headers, body: JSON.stringify({ captureLeads: false }), signal: AbortSignal.timeout(15_000),
+    })
+    const after = rec(await upd.json().catch(() => ({})))
+    const site = rec(after.site ?? after)
+    return Response.json({ status: upd.ok ? "ok" : "failed", http: upd.status, created: false,
+      captureLeads: site.captureLeads ?? rec(site.settings).captureLeads ?? null,
+      code: upd.ok ? null : after.code ?? null, site: pick(Object.keys(site).length ? site : found) }, { status: upd.ok ? 200 : 502 })
+  }
 
   const res = await fetch(`${API}/tracking/sites`, {
     method: "POST",
