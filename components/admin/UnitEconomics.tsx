@@ -98,7 +98,7 @@ export function UnitEconomics({ reloadKey }: { reloadKey: number }) {
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const [range, setRange] = useState<[string, string] | null>(null)
-  const [dim, setDim] = useState<Dimension>('channel')
+  const [dim, setDim] = useState<Dimension>('concern')
   const [filter, setFilter] = useState<ChannelFilter>('all')
   const [selected, setSelected] = useState<string | null>(null)
   const [cohortFilter, setCohortFilter] = useState<ChannelFilter>('ads')
@@ -135,6 +135,10 @@ export function UnitEconomics({ reloadKey }: { reloadKey: number }) {
   const total = useMemo(() => totalGroup(groups), [groups])
   const econ = useMemo(() => (report ? monthEconomics(report) : []), [report])
   const grid = useMemo(() => (report ? cohortGrid(report, cohortFilter) : []), [report, cohortFilter])
+  const concernFunnels = useMemo(
+    () => (report ? funnelGroups(report, from, to, 'concern', dim === 'channel' ? 'all' : filter).filter((g) => g.newPeople >= 10 && !['Other', '(none)', 'written_or_rare'].includes(g.key)) : []),
+    [report, from, to, dim, filter],
+  )
   const doctor = useMemo(() => (report ? funnelGroups(report, from, to, 'channel', 'doctor_rec')[0] : undefined), [report, from, to])
   const vague = useMemo(() => {
     if (!report) return null
@@ -192,7 +196,7 @@ export function UnitEconomics({ reloadKey }: { reloadKey: number }) {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-        <Tile label="Ad spend" value={spendKnown ? formatMoney(spendBdt) : '—'} note={spendKnown ? `at Tk ${report.usd_to_bdt} a dollar` : 'Meta spend is loaded from October 2026'} />
+        <Tile label="Ad spend" value={spendKnown ? formatMoney(spendBdt) : '—'} note={spendKnown ? `at Tk ${report.usd_to_bdt} a dollar` : 'Meta spend is loaded from May 2026'} />
         <Tile main label="New paying patients from ads" value={formatNumber(adPatients)} note="first paid visit in these months · Messenger, WhatsApp, hotline" />
         <Tile main label="CAC" value={cac == null ? '—' : formatMoney(cac)} note="ad spend ÷ new paying patients from ads" />
         <Tile main label="90-day revenue per patient" value={formatMoney(ltv90)} note={complete ? 'every patient has had 90 days' : 'still filling: some patients have had under 90 days'} />
@@ -202,8 +206,8 @@ export function UnitEconomics({ reloadKey }: { reloadKey: number }) {
 
       <div className="rounded-xl border bg-white p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-base font-semibold">Funnel by {dim === 'channel' ? 'channel' : dim === 'bucket' ? 'lead bucket' : 'main concern'}</h3>
-          <Toggle label="Group by" value={dim} onChange={(v) => { setDim(v); setSelected(null) }} options={[['channel', 'Channel'], ['bucket', 'Lead bucket'], ['concern', 'Main concern']]} />
+          <h3 className="text-base font-semibold">Funnel by {dim === 'channel' ? 'channel' : dim === 'bucket' ? 'lead bucket' : dim === 'concern' ? 'main concern' : 'lead bucket and main concern'}</h3>
+          <Toggle label="Group by" value={dim} onChange={(v) => { setDim(v); setSelected(null) }} options={[['concern', 'Main concern'], ['bucket_concern', 'Bucket and concern'], ['bucket', 'Lead bucket'], ['channel', 'Channel']]} />
         </div>
         {dim !== 'channel' && (
           <div className="mt-3">
@@ -271,6 +275,17 @@ export function UnitEconomics({ reloadKey }: { reloadKey: number }) {
         ) : (
           <div className="rounded-xl border bg-white p-5 text-sm text-slate-600">No doctor recommendations in these months.</div>
         )}
+      </div>
+
+      <div>
+        <h3 className="text-base font-semibold">Funnel for each main concern</h3>
+        <p className="mt-1 text-xs text-slate-600">
+          Every main concern with 10 or more new people in these months{dim !== 'channel' && filter !== 'all' ? ', for the channel chosen above' : ''}, largest first. Other and unfilled concerns are left out here and stay in the table.
+        </p>
+        <div className="mt-3 grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+          {concernFunnels.map((g) => <StepBars key={g.key} group={g} title={dimensionLabel('concern', g.key)} />)}
+        </div>
+        {!concernFunnels.length && <p className="mt-3 rounded-xl border bg-white p-5 text-sm text-slate-600">No main concern has 10 new people in these months.</p>}
       </div>
 
       <div className="rounded-xl border bg-white p-4 sm:p-5">

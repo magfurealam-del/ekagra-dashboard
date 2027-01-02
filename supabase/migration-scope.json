@@ -662,6 +662,10 @@
       "sha256": "6ae973ef7b852522649891e65c38817edf12f2a2cb7fd25c3b3cb82e72ce82bd"
     },
     {
+      "file": "20270102120500_call_center_summary.sql",
+      "sha256": "4ced4d6c380b4152f1e791fd896c8f4fe4a9e7077131bd6e8ccb44a9d0a9c52e"
+    },
+    {
       "file": "20270102121500_meta_account_daily.sql",
       "sha256": "bef215d03de9f407691eaa8d3d6dc03bbff79308d7d5c848992854c70ec5faf1"
     },

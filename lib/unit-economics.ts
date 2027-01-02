@@ -8,7 +8,7 @@
 //     from Messenger, WhatsApp and hotline (doctor recommendations excluded).
 
 export type Channel = 'hotline' | 'messenger' | 'whatsapp' | 'doctor_rec' | 'website' | 'other' | 'walk_in'
-export type Dimension = 'channel' | 'bucket' | 'concern'
+export type Dimension = 'channel' | 'bucket' | 'concern' | 'bucket_concern'
 
 export const CHANNEL_LABELS: Record<Channel, string> = {
   hotline: 'Hotline',
@@ -27,9 +27,13 @@ export const CONCERN_LABELS: Record<string, string> = {
   '(none)': 'Not filled in',
 }
 
-export function dimensionLabel(dim: Dimension, key: string) {
+export function dimensionLabel(dim: Dimension, key: string): string {
   if (dim === 'channel') return CHANNEL_LABELS[key as Channel] ?? key
   if (dim === 'concern') return CONCERN_LABELS[key] ?? key
+  if (dim === 'bucket_concern') {
+    const [bucket, concern] = key.split('|')
+    return `${dimensionLabel('bucket', bucket)} · ${dimensionLabel('concern', concern ?? '')}`
+  }
   return key === '(none)' ? 'Not filled in' : key
 }
 
@@ -108,7 +112,7 @@ export function funnelGroups(report: UnitEconomicsReport, from: string, to: stri
   const map = new Map<string, FunnelGroup>()
   for (const r of report.funnel) {
     if (r[0] < from || r[0] > to || !channelMatches(filter, r[1])) continue
-    const key = dim === 'channel' ? r[1] : dim === 'bucket' ? r[2] : r[3]
+    const key = dim === 'channel' ? r[1] : dim === 'bucket' ? r[2] : dim === 'concern' ? r[3] : `${r[2]}|${r[3]}`
     const g = map.get(key) ?? { key, newPeople: 0, booked: 0, paid: 0, cameBack: 0, firstRevenue: 0, revenue: 0, existingPeople: 0, existingPaid: 0, existingRevenue: 0 }
     g.newPeople += r[4]; g.booked += r[5]; g.paid += r[6]; g.cameBack += r[7]
     g.firstRevenue += r[8]; g.revenue += r[9]; g.existingPeople += r[10]; g.existingPaid += r[11]; g.existingRevenue += r[12]

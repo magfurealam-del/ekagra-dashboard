@@ -34,6 +34,8 @@ test('funnel groups follow the dimension and channel filter', () => {
   assert.deepEqual(adsByConcern.map((g) => [g.key, g.newPeople]), [['Diabetic foot wound', 300], ['Dressing', 5]])
   assert.equal(totalGroup(byChannel).existingPeople, 81)
   assert.equal(totalGroup(byChannel).newPeople, 309)
+  const byPair = funnelGroups(report, '2026-11-01', '2026-12-01', 'bucket_concern', 'all')
+  assert.deepEqual(byPair.map((g) => g.key), ['Wound|Diabetic foot wound', 'Screening|Screening package', 'Wound|Dressing'])
 })
 
 test('biggest drop names the weakest step, and stays quiet for tiny groups', () => {
