@@ -2,6 +2,7 @@ export type RangeKey = 'today' | '7d' | '30d' | 'month' | 'custom'
 export type DashboardTab =
   | 'overview'
   | 'patient_funnel'
+  | 'meta_ads'
   | 'agents'
   | 'doctor_patients'
   | 'channels'
@@ -13,6 +14,7 @@ export type DashboardTab =
 export const DASHBOARD_TABS: { key: DashboardTab; label: string }[] = [
   { key: 'overview', label: 'Executive overview' },
   { key: 'patient_funnel', label: 'Patient funnel' },
+  { key: 'meta_ads', label: 'Meta ads' },
   { key: 'agents', label: 'Team performance' },
   { key: 'doctor_patients', label: 'Doctor patients' },
   { key: 'channels', label: 'Acquisition' },

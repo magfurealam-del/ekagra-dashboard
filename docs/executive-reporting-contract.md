@@ -41,3 +41,7 @@ Migration filenames match the versions assigned by Supabase when applied. Source
 - Live aggregate reconciliation verified matching contact totals, verified attendance and CRM revenue across sections. Materialized read populations avoid repeated evidence scans. No production patient records were changed for validation.
 
 Rollback: return Vercel to the preceding production deployment. The additive reporting objects can remain unused; reverting the frontend does not require deleting database data or reversing clinical writes.
+
+## Meta ads executive view
+
+`get_meta_exec_dashboard(period_type, limit)` is an admin-guarded read of a small precomputed summary (`mis_internal.meta_exec_period`, `mis_internal.meta_exec_source`), rebuilt daily at 06:40 Bangladesh time by `mis_internal.refresh_meta_exec_summary(100)`. Weeks start on Monday; months are calendar months. People follow the patient funnel's rules (first lead in the period, one per linked patient, source of that first lead). A person is new when no final matched MIS invoice on their patient record or phone predates that lead; otherwise returning. Returning people are shown beside ad results and never counted as them. Ad results are new paying patients from Facebook and WhatsApp leads; cost per new paying patient is ad spend in US dollars divided by them. Spend is `meta_ad_daily_insights` for the configured ad account, one row per ad and day. Per-ad rows come from `get_meta_ad_results`, with the share of leads that carry an ad number shown beside them.

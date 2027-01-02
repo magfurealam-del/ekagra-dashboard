@@ -416,6 +416,10 @@
     {
       "file": "20270102050832_nightly_mysoft_sync_switch_on.sql",
       "sha256": "20b43b6733816ee99e21f2966b84b45d9f653eead21d24a0fead6c131c7640ed"
+    },
+    {
+      "file": "20270102055153_meta_exec_summary.sql",
+      "sha256": "62adad8d73f946e171041a2d37559b3da0ac7aa6dbdd1e82081347e24f413dcd"
     }
   ]
 }
