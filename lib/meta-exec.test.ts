@@ -31,6 +31,13 @@ test('ad results count only new patients from Facebook and WhatsApp', () => {
   assert.equal(s.leadsWithAd, 78)
 })
 
+test('the ad funnel adds new hotline patients to the chats, existing patients stay out', () => {
+  const s = summarize(december, 122)
+  assert.equal(s.adFunnelNewPaying, 91)
+  assert.equal(s.costPerAdFunnelPatient, 22)
+  assert.equal(s.adFunnelFirstRevenue, 84740 + 69150 + 209221)
+})
+
 test('no patients means no cost, never zero', () => {
   const s = summarize({ ...december, sources: [] }, 122)
   assert.equal(s.costPerAdPatient, null)

@@ -45,6 +45,8 @@ export type MetaExecReport = {
 }
 
 export const AD_CHAT_SOURCES: ExecSourceKey[] = ['facebook', 'whatsapp']
+// Meta ads also drive calls: people see an ad and ring the hotline directly.
+export const AD_FUNNEL_SOURCES: ExecSourceKey[] = ['facebook', 'whatsapp', 'hotline']
 
 export const EXEC_SOURCE_LABELS: Record<ExecSourceKey, string> = {
   facebook: 'Facebook chat',
@@ -96,6 +98,13 @@ export type PeriodSummary = {
   adFirstRevenue: number
   adAllRevenue: number
   costPerAdPatient: number | null
+  /** Messenger, WhatsApp and hotline together: the channels Meta ads bring people through. */
+  adFunnelNewPaying: number
+  adFunnelFirstRevenue: number
+  adFunnelAllRevenue: number
+  costPerAdFunnelPatient: number | null
+  adFunnelFirstRevenuePerTaka: number | null
+  adFunnelAllRevenuePerTaka: number | null
   firstRevenuePerTaka: number | null
   allRevenuePerTaka: number | null
   hotlineNewPaying: number
@@ -118,6 +127,9 @@ export function summarize(period: ExecPeriod, usdToBdt: number): PeriodSummary {
   const adFirstRevenue = sum(rows, 'new_first_revenue', AD_CHAT_SOURCES)
   const adAllRevenue = sum(rows, 'new_all_revenue', AD_CHAT_SOURCES)
   const hotlineNewPaying = sum(rows, 'new_paying', ['hotline'])
+  const adFunnelNewPaying = sum(rows, 'new_paying', AD_FUNNEL_SOURCES)
+  const adFunnelFirstRevenue = sum(rows, 'new_first_revenue', AD_FUNNEL_SOURCES)
+  const adFunnelAllRevenue = sum(rows, 'new_all_revenue', AD_FUNNEL_SOURCES)
   const allNewPaying = sum(rows, 'new_paying')
   return {
     start: period.start,
@@ -131,6 +143,12 @@ export function summarize(period: ExecPeriod, usdToBdt: number): PeriodSummary {
     adFirstRevenue,
     adAllRevenue,
     costPerAdPatient: ratio(spendUsd, adNewPaying, 0),
+    adFunnelNewPaying,
+    adFunnelFirstRevenue,
+    adFunnelAllRevenue,
+    costPerAdFunnelPatient: ratio(spendUsd, adFunnelNewPaying, 0),
+    adFunnelFirstRevenuePerTaka: ratio(adFunnelFirstRevenue, spendBdt),
+    adFunnelAllRevenuePerTaka: ratio(adFunnelAllRevenue, spendBdt),
     firstRevenuePerTaka: ratio(adFirstRevenue, spendBdt),
     allRevenuePerTaka: ratio(adAllRevenue, spendBdt),
     hotlineNewPaying,
