@@ -384,6 +384,10 @@
     {
       "file": "20270102051000_patient_visits.sql",
       "sha256": "9aa6ec55d991fabf7ce16f0957491aad0cca07770f8d865273c058a95cf4c348"
+    },
+    {
+      "file": "20270102060000_daily_patient_context.sql",
+      "sha256": "9722ca9d81979e80f5b3c4d6eeb4f8468c96d7acc68551b1fef8989b990c466a"
     }
   ]
 }

@@ -65,6 +65,16 @@ function asPayload(data: unknown): PatientContextPayload | null {
   return data as PatientContextPayload
 }
 
+/** The morning copy from get_daily_patient_context, or null when there is none. */
+function asSaved(data: unknown): { context: PatientContextPayload; visits: unknown; builtAt: string | null } | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+  const d = data as { allowed?: unknown; found?: unknown; context?: unknown; visits?: unknown; built_at?: unknown }
+  if (d.allowed === false || d.found !== true) return null
+  const context = asPayload(d.context)
+  if (!context || context.allowed === false) return null
+  return { context, visits: d.visits, builtAt: typeof d.built_at === 'string' ? d.built_at : null }
+}
+
 /** Read a meta value as display text, ignoring objects / empty strings. */
 function text(value: unknown): string | null {
   if (typeof value === 'string') return value.trim() ? value : null
@@ -84,49 +94,51 @@ export default function PatientContext({ patientId, phone, variant, warmth = nul
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<LoadResult | null>(null)
   const requestKey = `${pid ?? ''}|${ph ?? ''}|${attempt}`
-  const [visitsState, setVisitsState] = useState<{ pid: number; visits: PatientVisit[] } | null>(null)
+  const [visitsState, setVisitsState] = useState<{ key: string; visits: PatientVisit[]; savedAt: string | null } | null>(null)
 
-  // Billed visits load on their own: slow or missing, the timeline shows without them.
-  useEffect(() => {
-    if (pid === null) return
-    let active = true
-    const timer = setTimeout(() => {
-      withTimeout(supabase.rpc('get_patient_visits', { p_patient_id: pid, p_limit: 60 }), 5000, 'Visits timed out')
-        .then(({ data, error }) => { if (active) setVisitsState({ pid, visits: error ? [] : parseVisits(data) }) })
-        .catch(() => { if (active) setVisitsState({ pid, visits: [] }) })
-    }, START_DELAY_MS)
-    return () => { active = false; clearTimeout(timer) }
-  }, [pid])
-  const visits = visitsState && visitsState.pid === pid ? visitsState.visits : []
-
+  // Daily pull first: each morning the history and visits of everyone on the
+  // day's sheets are saved, so opening a patient is one small read. Only a
+  // patient missing from the morning copy (added during the day, or opened
+  // from the patient page) falls back to the live lookups.
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
     let active = true
+    const fail = (err: unknown) => {
+      if (!active) return
+      setResult({ key: requestKey, data: null, error: err instanceof Error ? err.message : 'Request failed' })
+    }
+    const live = async () => {
+      const [ctx, vis] = await Promise.allSettled([
+        withTimeout(
+          supabase.rpc('get_patient_context', { p_patient_id: pid, p_phone: ph, p_limit: 250 }).abortSignal(controller.signal),
+          RPC_TIMEOUT_MS, 'Conversation history timed out'),
+        pid === null
+          ? Promise.resolve({ data: null, error: null })
+          : withTimeout(supabase.rpc('get_patient_visits', { p_patient_id: pid, p_limit: 60 }), 5000, 'Visits timed out'),
+      ])
+      if (!active) return
+      setVisitsState({
+        key: requestKey,
+        visits: vis.status === 'fulfilled' && !vis.value.error ? parseVisits(vis.value.data) : [],
+        savedAt: null,
+      })
+      if (ctx.status === 'rejected') { controller.abort(); fail(ctx.reason); return }
+      if (ctx.value.error) { fail(new Error(ctx.value.error.message || 'Request failed')); return }
+      const payload = asPayload(ctx.value.data)
+      setResult(payload ? { key: requestKey, data: payload, error: null } : { key: requestKey, data: null, error: 'Unexpected response' })
+    }
     const timer = setTimeout(() => {
-      withTimeout(
-        supabase
-          .rpc('get_patient_context', { p_patient_id: pid, p_phone: ph, p_limit: 250 })
-          .abortSignal(controller.signal),
-        RPC_TIMEOUT_MS,
-        'Conversation history timed out',
-      )
+      if (pid === null) { void live(); return }
+      withTimeout(supabase.rpc('get_daily_patient_context', { p_patient_id: pid }), 3000, 'Saved history timed out')
         .then(({ data, error }) => {
           if (!active) return
-          if (error) {
-            setResult({ key: requestKey, data: null, error: error.message || 'Request failed' })
-            return
-          }
-          const payload = asPayload(data)
-          setResult(payload
-            ? { key: requestKey, data: payload, error: null }
-            : { key: requestKey, data: null, error: 'Unexpected response' })
+          const saved = !error ? asSaved(data) : null
+          if (!saved) { void live(); return }
+          setVisitsState({ key: requestKey, visits: parseVisits({ allowed: true, visits: saved.visits }), savedAt: saved.builtAt })
+          setResult({ key: requestKey, data: saved.context, error: null })
         })
-        .catch((err: unknown) => {
-          controller.abort()
-          if (!active) return
-          setResult({ key: requestKey, data: null, error: err instanceof Error ? err.message : 'Request failed' })
-        })
+        .catch(() => { if (active) void live() })
     }, START_DELAY_MS)
     return () => {
       active = false
@@ -134,6 +146,8 @@ export default function PatientContext({ patientId, phone, variant, warmth = nul
       controller.abort()
     }
   }, [enabled, pid, ph, requestKey])
+  const visits = visitsState && visitsState.key === requestKey ? visitsState.visits : []
+  const savedAt = visitsState && visitsState.key === requestKey ? visitsState.savedAt : null
 
   if (!enabled) return null
 
@@ -171,6 +185,11 @@ export default function PatientContext({ patientId, phone, variant, warmth = nul
         <div className="min-w-0 flex-1"><CareTypeCard patientId={pid} variant={variant} /></div>
         {warmth && <WarmthBox warmth={warmth} />}
       </div>
+      {savedAt && (
+        <p className="mb-2 text-[11px] text-slate-400">
+          History as of {formatDhakaDateTime(savedAt)} (morning update). Calls logged today show from tomorrow.
+        </p>
+      )}
       <JourneyCard visits={visits} firstContactAt={current.data.summary?.first_contact_at ?? null} variant={variant} />
       {/* Keyed per patient so filters / expanded state reset when the selection changes. */}
       <ContextBody key={`${pid ?? ''}|${ph ?? ''}`} data={current.data} visits={visits} variant={variant} />
