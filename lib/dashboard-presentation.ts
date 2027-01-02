@@ -3,6 +3,7 @@ export type DashboardTab =
   | 'overview'
   | 'patient_funnel'
   | 'meta_ads'
+  | 'unit_economics'
   | 'agents'
   | 'doctor_patients'
   | 'channels'
@@ -15,6 +16,7 @@ export const DASHBOARD_TABS: { key: DashboardTab; label: string }[] = [
   { key: 'overview', label: 'Executive overview' },
   { key: 'patient_funnel', label: 'Patient funnel' },
   { key: 'meta_ads', label: 'Meta ads' },
+  { key: 'unit_economics', label: 'Unit economics' },
   { key: 'agents', label: 'Team performance' },
   { key: 'doctor_patients', label: 'Doctor patients' },
   { key: 'channels', label: 'Acquisition' },

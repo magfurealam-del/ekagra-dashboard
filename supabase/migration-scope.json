@@ -656,6 +656,10 @@
     {
       "file": "20270102090000_outbound_booking_keeps_original_lead.sql",
       "sha256": "5c0c410cc4e161aed8b12f76f7a5e04a4681192f93e7c873dfdf5e5c422eb46c"
+    },
+    {
+      "file": "20270102113041_unit_economics.sql",
+      "sha256": "6ae973ef7b852522649891e65c38817edf12f2a2cb7fd25c3b3cb82e72ce82bd"
     }
   ]
 }
