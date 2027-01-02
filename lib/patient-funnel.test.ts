@@ -54,3 +54,23 @@ test('the report guard rejects other payloads', () => {
   assert.equal(isPatientFunnelReport({ version: 2 }), false)
   assert.equal(isPatientFunnelReport(null), false)
 })
+
+test('new patient steps use the new-only counts and keep existing patients out', async () => {
+  const { newPeopleSteps, hasNewReturningSplit } = await import('./patient-funnel.ts')
+  const base = {
+    version: 2, read_at: '', start_date: '2026-12-01', end_date: '2026-12-31', source: 'hotline',
+    latest_invoice_date: null, maturing_after: '2026-12-19', chats: null,
+    people: { count: 313, leads: 400, unlinked: 0, traced_to_chat: 0, maturing: 0, booked: 259, verified_visits: 0, billed: 145, billed_by_phone_only: 0, first_revenue: 1, returned: 49, repeat_revenue: 1 },
+    new_people: { count: 166, booked: 117, verified_visits: 0, billed: 51, first_revenue: 209221, returned: 10, repeat_revenue: 5 },
+    returning_people: { count: 147, booked: 142, billed: 94, revenue: 907729 },
+    sources: [],
+  } as unknown as PatientFunnelReport
+  assert.equal(hasNewReturningSplit(base), true)
+  assert.equal(isPatientFunnelReport(base), true)
+  const steps = newPeopleSteps(base)!
+  assert.deepEqual(steps.map((s) => s.count), [166, 117, 51, 10])
+  assert.equal(steps[2].revenue, 209221)
+  const v1 = { ...base, version: 1, new_people: undefined, returning_people: undefined } as unknown as PatientFunnelReport
+  assert.equal(hasNewReturningSplit(v1), false)
+  assert.equal(newPeopleSteps(v1), null)
+})

@@ -620,6 +620,10 @@
     {
       "file": "20270102055153_meta_exec_summary.sql",
       "sha256": "62adad8d73f946e171041a2d37559b3da0ac7aa6dbdd1e82081347e24f413dcd"
+    },
+    {
+      "file": "20270102071036_patient_funnel_new_returning.sql",
+      "sha256": "d979d1cfeafe9532a973c6038d8198a9f7c492e000e178e2e1e5df94a3b50523"
     }
   ]
 }

@@ -7,7 +7,9 @@ import {
   FUNNEL_SOURCES,
   barWidth,
   chatSteps,
+  hasNewReturningSplit,
   isPatientFunnelReport,
+  newPeopleSteps,
   peopleSteps,
   perPerson,
   sourceLabel,
@@ -73,7 +75,7 @@ export function PatientFunnel({ start, end, reloadKey }: { start: string; end: s
     setError('')
     Promise.resolve(
       supabase
-        .rpc('get_patient_funnel', { p_start_date: start, p_end_date: end, p_source: source })
+        .rpc('get_patient_funnel_v2', { p_start_date: start, p_end_date: end, p_source: source })
         .abortSignal(controller.signal),
     )
       .then(({ data, error }) => {
@@ -95,8 +97,10 @@ export function PatientFunnel({ start, end, reloadKey }: { start: string; end: s
   }, [start, end, source, reloadKey, retry])
 
   const chats = useMemo(() => (report ? chatSteps(report) : null), [report])
-  const people = useMemo(() => (report ? peopleSteps(report) : []), [report])
+  const split = !!report && hasNewReturningSplit(report)
+  const people = useMemo(() => (report ? newPeopleSteps(report) ?? peopleSteps(report) : []), [report])
   const p = report?.people
+  const existing = report?.returning_people
 
   return (
     <section className="space-y-5" aria-label="Patient funnel">
@@ -153,13 +157,37 @@ export function PatientFunnel({ start, end, reloadKey }: { start: string; end: s
           )}
 
           <div className="rounded-xl border bg-white p-4 sm:p-5">
-            <h3 className="text-base font-semibold">People with a new lead · {sourceLabel(source)}</h3>
+            <h3 className="text-base font-semibold">{split ? 'New patients' : 'People with a new lead'} · {sourceLabel(source)}</h3>
             <p className="mb-4 mt-1 text-xs text-slate-600">
-              A separate group from the chats above: everyone whose first lead in this period came from this source, followed to today.
+              {split
+                ? 'A separate group from the chats above: everyone whose first lead in this period came from this source and who had no MIS bill before that lead, followed to today.'
+                : 'A separate group from the chats above: everyone whose first lead in this period came from this source, followed to today.'}
               {source !== 'hotline' && source !== 'website' && source !== 'other' && p.traced_to_chat > 0 && <> {formatNumber(p.traced_to_chat)} of them were traced to a Messenger chat.</>}
             </p>
             <StepBars steps={people} tone="teal" caption="Lead, booking and billed visit steps" />
           </div>
+
+          {split && existing && (
+            <div className="rounded-xl border bg-white p-4 sm:p-5">
+              <h3 className="text-base font-semibold">Existing patients who got in touch again · {sourceLabel(source)}</h3>
+              <p className="mt-1 text-xs text-slate-600">
+                People who already had an MIS bill before their first lead in this period. They are kept out of the new patient steps above, so a returning caller is never counted as a first visit.
+              </p>
+              <dl className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  ['Got in touch', formatNumber(existing.count)],
+                  ['Booked', formatNumber(existing.booked)],
+                  ['Billed since', formatNumber(existing.billed)],
+                  ['Billed since the lead', formatMoney(existing.revenue)],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-lg bg-slate-50 p-3">
+                    <dt className="text-xs text-slate-600">{label}</dt>
+                    <dd className="mt-1 text-lg font-semibold tabular-nums text-slate-900">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          )}
 
           <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
             <p className="font-semibold">
@@ -175,19 +203,35 @@ export function PatientFunnel({ start, end, reloadKey }: { start: string; end: s
 
           <div className="rounded-xl border bg-white p-4 sm:p-5">
             <h3 className="text-base font-semibold">By source</h3>
-            <p className="mt-1 text-xs text-slate-600">Same period and rules for every source. A person counts under the source of their first lead in the period.</p>
+            <p className="mt-1 text-xs text-slate-600">Same period and rules for every source. A person counts under the source of their first lead in the period.{split && ' New means no MIS bill before that lead; existing revenue is everything billed from the lead date on.'}</p>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full text-sm">
                 <caption className="sr-only">Patient funnel by source</caption>
                 <thead className="bg-slate-50 text-xs text-slate-600">
                   <tr>
-                    {['Source', 'People', 'Booked', 'First billed visit', 'First-visit revenue', 'Came back', 'Repeat revenue'].map((h, i) => (
+                    {(split
+                      ? ['Source', 'New people', 'Booked', 'First billed visit', 'First-visit revenue', 'Existing patients', 'Existing billed', 'Existing revenue']
+                      : ['Source', 'People', 'Booked', 'First billed visit', 'First-visit revenue', 'Came back', 'Repeat revenue']
+                    ).map((h, i) => (
                       <th key={h} scope="col" className={`whitespace-nowrap p-3 ${i ? 'text-right' : 'text-left'}`}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
-                  {report.sources.map((row) => (
+                  {report.sources.map((row) => split ? (
+                    <tr key={row.key} className={`border-t ${row.key === source ? 'bg-teal-50' : ''}`}>
+                      <th scope="row" className="p-3 text-left font-medium">
+                        <button type="button" className="text-teal-800 hover:underline" onClick={() => setSource(row.key)}>{sourceLabel(row.key)}</button>
+                      </th>
+                      <td className="p-3 text-right tabular-nums">{formatNumber(row.new_people ?? 0)}</td>
+                      <td className="p-3 text-right tabular-nums">{formatNumber(row.new_booked ?? 0)} <span className="text-xs text-slate-500">({pct(row.new_people ? Math.round((1000 * (row.new_booked ?? 0)) / row.new_people) / 10 : null)})</span></td>
+                      <td className="p-3 text-right tabular-nums">{formatNumber(row.new_billed ?? 0)} <span className="text-xs text-slate-500">({pct(row.new_people ? Math.round((1000 * (row.new_billed ?? 0)) / row.new_people) / 10 : null)})</span></td>
+                      <td className="p-3 text-right tabular-nums">{formatMoney(row.new_first_revenue ?? 0)}</td>
+                      <td className="p-3 text-right tabular-nums">{formatNumber(row.returning_people ?? 0)}</td>
+                      <td className="p-3 text-right tabular-nums">{formatNumber(row.returning_billed ?? 0)}</td>
+                      <td className="p-3 text-right tabular-nums">{formatMoney(row.returning_revenue ?? 0)}</td>
+                    </tr>
+                  ) : (
                     <tr key={row.key} className={`border-t ${row.key === source ? 'bg-teal-50' : ''}`}>
                       <th scope="row" className="p-3 text-left font-medium">
                         <button type="button" className="text-teal-800 hover:underline" onClick={() => setSource(row.key)}>{sourceLabel(row.key)}</button>
