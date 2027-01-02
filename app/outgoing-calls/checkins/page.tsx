@@ -152,7 +152,7 @@ export default function CheckinsPage() {
   const notAllowed = list && !list.allowed
 
   return (
-    <div className="flex min-w-0 w-full flex-col gap-4 lg:h-[calc(100vh-110px)] lg:min-h-[760px]">
+    <div className="flex min-w-0 w-full flex-col gap-4 lg:h-[calc(100vh-88px)] lg:min-h-[760px]">
       <div className="flex-shrink-0 space-y-4">
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
@@ -192,7 +192,7 @@ export default function CheckinsPage() {
           This list is only visible to call center staff.
         </div>
       ) : (
-        <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)] gap-4 flex-1 min-h-0 [overflow-wrap:anywhere]">
+        <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.1fr)_minmax(250px,0.72fr)] gap-4 flex-1 min-h-0 [overflow-wrap:anywhere]">
           <div className="min-h-0 min-w-0 bg-white rounded-xl border border-slate-200 overflow-y-auto max-h-[70vh] lg:max-h-none">
             {showSkeleton ? (
               <div className="p-4 space-y-3" aria-busy="true" aria-label="Loading today's list">

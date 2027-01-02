@@ -37,7 +37,7 @@ type NavLinkProps = {
 const groups: {
   label: string
   adminOnly?: boolean
-  links: { href: string; label: string; icon: LucideIcon }[]
+  links: { href: string; label: string; short?: string; icon: LucideIcon }[]
 }[] = [
   {
     label: 'Intelligence',
@@ -46,6 +46,7 @@ const groups: {
       {
         href: '/admin-dashboard',
         label: 'Executive dashboard',
+        short: 'Dashboard',
         icon: LayoutDashboard,
       },
     ],
@@ -56,7 +57,7 @@ const groups: {
       { href: '/', label: 'Lead intake', icon: ClipboardPlus },
       { href: '/patients', label: 'Patients', icon: Users },
       { href: '/calendar', label: 'Appointments', icon: CalendarDays },
-      { href: '/lead-outcomes', label: 'Lead to visit outcomes', icon: BarChart3 },
+      { href: '/lead-outcomes', label: 'Lead to visit outcomes', short: 'Lead outcomes', icon: BarChart3 },
       { href: '/outgoing-calls', label: 'Outbound calls', icon: PhoneOutgoing },
       {
         href: '/outgoing-calls/checkins',
@@ -66,6 +67,7 @@ const groups: {
       {
         href: '/doctor-availability',
         label: 'Doctor availability',
+        short: 'Doctors',
         icon: CalendarClock,
       },
       { href: '/call-kpis', label: 'Call performance', icon: BarChart3 },
@@ -79,6 +81,7 @@ const groups: {
       {
         href: '/admin/marketing-review',
         label: 'Attribution review',
+        short: 'Attribution',
         icon: ShieldCheck,
       },
       { href: '/settings', label: 'Settings', icon: Settings },
@@ -86,6 +89,18 @@ const groups: {
   },
 ]
 const allHrefs = groups.flatMap((group) => group.links.map((link) => link.href))
+function isActive(pathname: string, href: string) {
+  return (
+    pathname === href ||
+    (href !== '/' &&
+      pathname.startsWith(`${href}/`) &&
+      !allHrefs.some(
+        (other) =>
+          other.length > href.length &&
+          (pathname === other || pathname.startsWith(`${other}/`)),
+      ))
+  )
+}
 function Anchor(props: NavLinkProps) {
   return <a {...props} />
 }
@@ -128,16 +143,7 @@ export function WorkspaceNavigation({
               </p>
               <div className="space-y-1">
                 {group.links.map(({ href, label, icon: Icon }) => {
-                  const active =
-                    pathname === href ||
-                    (href !== '/' &&
-                      pathname.startsWith(`${href}/`) &&
-                      !allHrefs.some(
-                        (other) =>
-                          other.length > href.length &&
-                          (pathname === other ||
-                            pathname.startsWith(`${other}/`)),
-                      ))
+                  const active = isActive(pathname, href)
                   return (
                     <LinkComponent
                       key={href}
@@ -195,9 +201,67 @@ export function WorkspaceNavigation({
       >
         Skip to content
       </a>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r bg-white lg:flex">
-        {navigation}
-      </aside>
+      {/* Desktop: one bar across the top, so pages get the full width. */}
+      <header className="sticky top-0 z-30 hidden h-14 items-center gap-4 border-b bg-white px-4 lg:flex">
+        <div className="flex shrink-0 items-baseline gap-2">
+          <span className="text-[20px] font-semibold tracking-[-1px] text-slate-900">
+            ekagra<span className="text-teal-700">.</span>
+          </span>
+          <span className="hidden text-[10px] font-medium tracking-wide text-slate-500 2xl:inline">
+            CALL CENTER · DHANMONDI
+          </span>
+        </div>
+        <nav
+          aria-label="Main navigation"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+        >
+          {groups
+            .filter((group) => !group.adminOnly || isAdmin)
+            .map((group, gi) => (
+              <div
+                key={group.label}
+                role="group"
+                aria-label={group.label}
+                className={cn('flex shrink-0 items-center gap-0.5', gi > 0 && 'ml-1 border-l pl-1.5')}
+              >
+                {group.links.map(({ href, label, short, icon: Icon }) => {
+                  const active = isActive(pathname, href)
+                  return (
+                    <LinkComponent
+                      key={href}
+                      href={href}
+                      aria-current={active ? 'page' : undefined}
+                      className={cn(
+                        'flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium transition-colors',
+                        active
+                          ? 'bg-teal-50 text-teal-800'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                      )}
+                    >
+                      <Icon className="size-4 shrink-0" aria-hidden="true" />
+                      {short ?? label}
+                    </LinkComponent>
+                  )
+                })}
+              </div>
+            ))}
+        </nav>
+        <div className="flex shrink-0 items-center gap-2 border-l pl-3">
+          <div
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-600"
+            aria-hidden="true"
+          >
+            {name.slice(0, 1).toUpperCase()}
+          </div>
+          <div className="hidden min-w-0 leading-tight xl:block">
+            <p className="max-w-[140px] truncate text-[13px] font-medium">{name}</p>
+            <p className="text-[11px] capitalize text-slate-500">{role.replace(/_/g, ' ')}</p>
+          </div>
+          <Button variant="ghost" size="icon" onClick={signOut} aria-label="Sign out">
+            <LogOut />
+          </Button>
+        </div>
+      </header>
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b bg-white px-4 lg:hidden">
         <span className="font-semibold">Ekagra Call Center</span>
         <Sheet open={open} onOpenChange={setOpen}>
