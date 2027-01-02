@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { CATEGORY_LABEL } from './types'
 import { formatWebsiteRequestTime } from '@/lib/website-request-time'
@@ -48,14 +48,49 @@ function historyDate(attempt: Record<string, unknown>) {
 
 export default function PatientDetailPanel({ row }: { row: any | null }) {
   const [patient, setPatient] = useState<any | null>(null)
-  const [visitSummary, setVisitSummary] = useState<any | null>(null)
+  const [visitSummaryRaw, setVisitSummary] = useState<any | null>(null)
   const [leadResult, setLeadResult] = useState<{ queueId: string; data: any; failed: boolean } | null>(null)
   const leadLoaded = !!row && leadResult?.queueId === String(row.queue_id)
   const lead = leadLoaded ? leadResult?.data : null
-  const [appointments, setAppointments] = useState<any[]>([])
+  const [appointmentsRaw, setAppointments] = useState<any[]>([])
   const [originalAppt, setOriginalAppt] = useState<any | null>(null)
   const [history, setHistory] = useState<any[]>([])
-  const [activity, setActivity] = useState<any[]>([])
+  const [activityRaw, setActivity] = useState<any[]>([])
+  // Which queue row the slower 'earlier records' were loaded for (they load on open).
+  const [detailsFor, setDetailsFor] = useState<string | null>(null)
+  const [detailsLoading, setDetailsLoading] = useState(false)
+  const currentQueue = useRef<string | null>(null)
+  useEffect(() => { currentQueue.current = row ? String(row.queue_id) : null }, [row])
+
+  async function loadEarlierRecords() {
+    if (!row) return
+    const key = String(row.queue_id)
+    if (detailsFor === key || detailsLoading) return
+    setDetailsLoading(true)
+    const pid = row.patient_id
+    const [vs, va, ua] = await Promise.all([
+      pid ? supabase.from('patient_visit_summary').select('*').eq('patient_id', pid).maybeSingle() : Promise.resolve({ data: null }),
+      pid ? supabase
+        .from('validated_appointments')
+        .select('appointment_id, appointment_date, appointment_time, doctor_service, appointment_status, confirmation_status, validated_status, invoice_validated, matched_admission_an, matched_admission_date, notes')
+        .eq('resolved_patient_id', pid)
+        .order('appointment_date', { ascending: false })
+        .limit(8) : Promise.resolve({ data: [] }),
+      supabase
+        .from('v_unified_call_center_activity')
+        .select('source_table, source_id, event_date, agent_name, lead_bucket, main_reason, outcome, notes, details, possible_cross_source_duplicate')
+        .or(pid ? `patient_id.eq.${pid},phone.eq.${row.phone}` : `phone.eq.${row.phone}`)
+        .order('event_date', { ascending: false })
+        .limit(12),
+    ])
+    setDetailsLoading(false)
+    // Ignore answers for a patient the agent has already moved away from.
+    if (currentQueue.current !== key) return
+    setVisitSummary(vs.data ?? null)
+    setAppointments((va.data ?? []) as typeof appointmentsRaw)
+    setActivity((ua.data ?? []) as typeof activityRaw)
+    setDetailsFor(key)
+  }
 
   useEffect(() => {
     if (!row) {
@@ -93,47 +128,26 @@ export default function PatientDetailPanel({ row }: { row: any | null }) {
         setLeadResult({ queueId: String(row.queue_id), data: null, failed: sourceFailed })
       }
       if (row.patient_id) {
-        const { data: p } = await supabase.from('patients').select('*').eq('id', row.patient_id).single()
+        // Patient and their earlier booking load together. The visit summary and
+        // checked appointments are slow under staff security rules (1-7 s), so they
+        // load only when "Patient details and earlier call records" is opened.
+        const [{ data: p }, { data: original }] = await Promise.all([
+          supabase.from('patients').select('*').eq('id', row.patient_id).single(),
+          supabase
+            .from('crm_appointments')
+            .select('appointment_date, appointment_time, doctor_service, appointment_type, appointment_status, confirmation_status, notes, created_by, created_at')
+            .eq('patient_id', row.patient_id)
+            .lte('appointment_date', row.relevant_date || new Date().toISOString().slice(0, 10))
+            .order('appointment_date', { ascending: false })
+            .order('created_at', { ascending: false })
+            .limit(1),
+        ])
         if (!cancelled) setPatient(p)
-
-        const { data: vs } = await supabase
-          .from('patient_visit_summary')
-          .select('*')
-          .eq('patient_id', row.patient_id)
-          .maybeSingle()
-        if (!cancelled) setVisitSummary(vs)
-
-        const { data: va } = await supabase
-          .from('validated_appointments')
-          .select('appointment_id, appointment_date, appointment_time, doctor_service, appointment_status, confirmation_status, validated_status, invoice_validated, matched_admission_an, matched_admission_date, notes')
-          .eq('resolved_patient_id', row.patient_id)
-          .order('appointment_date', { ascending: false })
-          .limit(8)
-        if (!cancelled) setAppointments(va || [])
-
-        const { data: original } = await supabase
-          .from('crm_appointments')
-          .select('appointment_date, appointment_time, doctor_service, appointment_type, appointment_status, confirmation_status, notes, created_by, created_at')
-          .eq('patient_id', row.patient_id)
-          .lte('appointment_date', row.relevant_date || new Date().toISOString().slice(0, 10))
-          .order('appointment_date', { ascending: false })
-          .order('created_at', { ascending: false })
-          .limit(1)
         if (!cancelled) setOriginalAppt((original && original[0]) || null)
       } else {
         setPatient(null)
-        setVisitSummary(null)
-        setAppointments([])
         setOriginalAppt(null)
       }
-
-      const { data: unifiedActivity } = await supabase
-        .from('v_unified_call_center_activity')
-        .select('source_table, source_id, event_date, agent_name, lead_bucket, main_reason, outcome, notes, details, possible_cross_source_duplicate')
-        .or(row.patient_id ? `patient_id.eq.${row.patient_id},phone.eq.${row.phone}` : `phone.eq.${row.phone}`)
-        .order('event_date', { ascending: false })
-        .limit(12)
-      if (!cancelled) setActivity(unifiedActivity || [])
 
       const { data: h } = await supabase
         .from('outgoing_call_history_view')
@@ -157,6 +171,11 @@ export default function PatientDetailPanel({ row }: { row: any | null }) {
     )
   }
 
+  // Earlier records count only for the patient they were loaded for.
+  const freshDetails = detailsFor === String(row.queue_id)
+  const visitSummary = freshDetails ? visitSummaryRaw : null
+  const appointments = freshDetails ? appointmentsRaw : []
+  const activity = freshDetails ? activityRaw : []
   const age = ageFromDob(patient?.dob)
   const submittedAt = formatWebsiteRequestTime(lead?.created_at)
       const lastReached = history.find((h) => h.called_at || h.outcome || h.status === 'called')
@@ -215,9 +234,12 @@ export default function PatientDetailPanel({ row }: { row: any | null }) {
           : null}
       />
 
-      <details className="group rounded-md border border-slate-200">
+      <details className="group rounded-md border border-slate-200"
+        key={String(row.queue_id)}
+        onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) void loadEarlierRecords() }}>
         <summary className="cursor-pointer select-none px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">
           Patient details and earlier call records
+          {detailsLoading && <span className="ml-2 font-normal text-slate-400">Loading…</span>}
         </summary>
         <div className="space-y-4 p-3 pt-1">
       <div>
