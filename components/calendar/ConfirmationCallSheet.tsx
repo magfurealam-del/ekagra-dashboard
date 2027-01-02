@@ -54,8 +54,8 @@ function outcomeLabel(outcome: string | null) {
 }
 
 export default function ConfirmationCallSheet({
-  date, doctorFilter, onClose,
-}: { date: string; doctorFilter?: string; onClose: () => void }) {
+  date, rangeEnd, doctorFilter, onClose,
+}: { date: string; rangeEnd?: string; doctorFilter?: string; onClose: () => void }) {
   const [allRows, setAllRows] = useState<any[]>([])
   const {doctors:directory}=useBookingDoctors(true)
   const [loading, setLoading] = useState(true)
@@ -75,22 +75,25 @@ export default function ConfirmationCallSheet({
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const { data } = await withRetry(
+      const { data, error } = await withRetry(
         () => supabase
           .from('calendar_appointment_detail')
           .select('*')
-          .eq('appointment_date', date)
-          .neq('appointment_status', 'Cancelled')
+          .gte('appointment_date', date)
+          .lte('appointment_date', rangeEnd || date)
+          .in('appointment_status', ['Booked', 'Scheduled', 'Confirmed'])
+          .order('appointment_date')
           .order('appointment_time'),
         12000,
         2,
       )
+      if (error) throw error
       setAllRows(data || [])
     } catch (err) {
       console.error('[confirmation-call-sheet] load failed', err)
     }
     setLoading(false)
-  }, [date])
+  }, [date, rangeEnd])
 
   // Applied on top of the loaded day so the header dashboard, tabs, and
   // table all reflect the same doctor-filtered set as the calendar grid above.
@@ -100,6 +103,12 @@ export default function ConfirmationCallSheet({
   )
 
   useEffect(() => { load() }, [load])
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') void load() }
+    const timer = window.setInterval(refresh, 60_000)
+    window.addEventListener('focus', refresh)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [load])
   useEffect(() => { setPage(1) }, [doctorFilter])
 
   function showToast(msg: string) {
@@ -215,6 +224,9 @@ export default function ConfirmationCallSheet({
   const formattedDate = new Date(date + 'T00:00:00').toLocaleDateString('en-US', {
     weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
   })
+  const formattedRange = rangeEnd
+    ? `${formattedDate} – ${new Date(rangeEnd + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`
+    : formattedDate
 
   // One compact row per call type (Night Before / Morning Of) — icon-only
   // outcome buttons so both fit on a single line inside one narrow column,
@@ -285,7 +297,7 @@ export default function ConfirmationCallSheet({
       <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100 flex-shrink-0">
         <div>
           <h3 className="font-semibold text-slate-800 text-sm">Appointment Confirmation Call Sheet</h3>
-          <p className="text-xs text-slate-500">{formattedDate}</p>
+          <p className="text-xs text-slate-500">{formattedRange}</p>
         </div>
         <div className="flex items-center gap-2">
           <span title="Confirmation calls are attributed to your logged-in account" className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-md px-2 py-1">
@@ -347,6 +359,7 @@ export default function ConfirmationCallSheet({
           <table className="w-full text-sm min-w-[900px] border-collapse">
             <thead className="bg-slate-50 sticky top-0 z-10">
               <tr className="text-left text-slate-500">
+                {rangeEnd && <th className="px-2 py-2.5 font-medium whitespace-nowrap border border-slate-200">Date</th>}
                 <th className="px-2 py-2.5 font-medium whitespace-nowrap border border-slate-200">Time</th>
                 <th className="px-2 py-2.5 font-medium border border-slate-200">Patient</th>
                 <th className="px-2 py-2.5 font-medium border border-slate-200">Phone</th>
@@ -365,6 +378,7 @@ export default function ConfirmationCallSheet({
                 <AppointmentRow
                   key={r.appointment_id}
                   r={r}
+                  showDate={!!rangeEnd}
                   statusOpts={apptStatusOpts.options}
                   onUpdateStatus={updateAppointmentStatus}
                   onUpdateReason={updateVisitOutcomeReason}
@@ -456,7 +470,7 @@ function Attribution({ by, at }: { by: string | null; at: string | null }) {
 }
 
 function AppointmentRow({
-  r, statusOpts, onUpdateStatus, onUpdateReason, onUpdatePatientHn, onUpdatePatientInfo, onLinkPatient, onReschedule, CallOutcomeRow,
+  r, showDate, statusOpts, onUpdateStatus, onUpdateReason, onUpdatePatientHn, onUpdatePatientInfo, onLinkPatient, onReschedule, CallOutcomeRow,
 }: any) {
   // Safety net: strip a lingering "Name · Location · +Phone — reason" prefix
   // if any notes weren't cleaned server-side, so only the actual reason shows.
@@ -520,6 +534,7 @@ function AppointmentRow({
 
   return (
     <tr className="hover:bg-slate-50">
+      {showDate && <td className="px-2 py-2.5 font-medium text-slate-700 whitespace-nowrap align-top border border-slate-100">{r.appointment_date}</td>}
       <td className="px-2 py-2.5 font-medium text-slate-700 whitespace-nowrap align-top border border-slate-100">{r.appointment_time || '—'}</td>
       <td className="px-2 py-2.5 align-top border border-slate-100">
         {patientLocked && (

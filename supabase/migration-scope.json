@@ -624,6 +624,10 @@
     {
       "file": "20270102071036_patient_funnel_new_returning.sql",
       "sha256": "d979d1cfeafe9532a973c6038d8198a9f7c492e000e178e2e1e5df94a3b50523"
+    },
+    {
+      "file": "20270102105658_mysoft_calendar_confirmation_sync.sql",
+      "sha256": "ae59af4a98bc91c012c68b6b5c2c1644aa13446765d0473dce54044ec6e34d03"
     }
   ]
 }
