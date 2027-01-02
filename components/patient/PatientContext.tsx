@@ -187,6 +187,8 @@ export default function PatientContext({ patientId, phone, variant, warmth = nul
     <div className={textSize}>
       <KeyFactsCard
         facts={buildKeyFacts({ timeline: current.data.timeline ?? [], visits, summary: current.data.summary ?? null, hints })}
+        ads={dedupeAds(current.data.ads)}
+        firstSource={current.data.summary?.first_source ?? null}
         warmth={warmth}
         variant={variant}
       />
@@ -222,7 +224,9 @@ function apptTone(status: string | null): string {
  * The first thing an agent reads. Left: problem, doctors, appointment, why calling.
  * Right: first and last visit, care done, first and last contact with who made it.
  */
-function KeyFactsCard({ facts, warmth, variant }: { facts: KeyFacts; warmth: Warmth | null; variant: Variant }) {
+function KeyFactsCard({ facts, warmth, variant, ads = [], firstSource = null }: {
+  facts: KeyFacts; warmth: Warmth | null; variant: Variant; ads?: PatientContextAd[]; firstSource?: string | null
+}) {
   const [now] = useState(() => Date.now())
   const band = warmth ? warmthBandOf(warmth.score) : null
   const label = 'pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500'
@@ -251,6 +255,7 @@ function KeyFactsCard({ facts, warmth, variant }: { facts: KeyFacts; warmth: War
       aria-label="Key facts"
       className={`rounded-lg border-2 border-slate-300 bg-white ${variant === 'page' ? 'mb-4 p-4' : 'mb-3 p-3'}`}
     >
+      <CameFrom ads={ads} firstSource={firstSource} firstContact={facts.firstContact} />
       <div className="flex items-start gap-3">
         <div className="grid min-w-0 flex-1 gap-x-6 gap-y-3 xl:grid-cols-2">
           <dl className="grid min-w-0 grid-cols-[96px_minmax(0,1fr)] content-start gap-x-3 gap-y-1.5">
@@ -340,6 +345,73 @@ function KeyFactsCard({ facts, warmth, variant }: { facts: KeyFacts; warmth: War
         </p>
       )}
     </section>
+  )
+}
+
+
+/**
+ * The ad (or channel) that brought the patient, at the top of the card, so the
+ * agent can open with what the patient saw: "You messaged us about our free
+ * foot check offer...". The full ad list stays further down.
+ */
+function CameFrom({ ads, firstSource, firstContact }: {
+  ads: PatientContextAd[]; firstSource: string | null; firstContact: KeyFacts['firstContact']
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const ad = ads[0]
+  if (!ad) {
+    const channel = text(firstSource)
+    if (!channel) return null
+    return (
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Came from</span>
+        <span className="font-bold text-slate-900">{channel}</span>
+        {firstContact && <span className="text-slate-500">{formatDhakaDate(firstContact.at)}</span>}
+        <span className="text-slate-400">· no Facebook ad on record</span>
+      </div>
+    )
+  }
+  const image = safeHttpUrl(ad.image_url)
+  const body = text(ad.body)
+  const headline = text(ad.headline)
+  const name = text(ad.ad_name)
+  return (
+    <div className="mb-3 flex gap-3 rounded-md border-2 border-indigo-200 bg-indigo-50 p-3">
+      {image && (
+        // eslint-disable-next-line @next/next/no-img-element -- remote Meta CDN thumbnail, not optimisable by next/image
+        <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer"
+          className="max-h-24 w-auto max-w-24 shrink-0 self-start rounded object-cover"
+          onError={(e) => { e.currentTarget.style.display = 'none' }} />
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-indigo-700">Came from this ad</span>
+          {(ad.first_touch_at || ad.lead_at) && (
+            <span className="text-xs text-slate-600">{formatDhakaDate(ad.first_touch_at ?? ad.lead_at)}{text(ad.source) ? ` · ${ad.source}` : ''}</span>
+          )}
+          {ads.length > 1 && <span className="text-xs text-slate-500">· {ads.length - 1} more ad{ads.length > 2 ? 's' : ''} below</span>}
+        </div>
+        <p className="mt-0.5 text-base font-bold leading-snug text-slate-900 [overflow-wrap:anywhere]">{headline || name || 'Ad name not recorded'}</p>
+        {headline && name && <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">{name}{text(ad.campaign_name) ? ` · ${ad.campaign_name}` : ''}</p>}
+        {!headline && text(ad.campaign_name) && <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">{ad.campaign_name}</p>}
+        {body && (
+          <div className="mt-1.5 border-l-2 border-indigo-300 pl-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">The ad said</span>
+            <p className={`whitespace-pre-wrap text-sm text-slate-800 [overflow-wrap:anywhere] ${expanded ? '' : 'line-clamp-3'}`}>{body}</p>
+            {body.length > 160 && (
+              <button type="button" onClick={() => setExpanded((v) => !v)} className="text-xs font-medium text-teal-700 hover:underline">
+                {expanded ? 'Show less' : 'Show full ad text'}
+              </button>
+            )}
+          </div>
+        )}
+        {text(ad.cta) && (
+          <span className="mt-1.5 inline-block rounded border border-indigo-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+            Button: {humanize(ad.cta)}
+          </span>
+        )}
+      </div>
+    </div>
   )
 }
 
