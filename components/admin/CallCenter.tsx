@@ -4,8 +4,15 @@ import { supabase } from '@/lib/supabase'
 import { Button } from '@/components/ui/button'
 import { formatMoney, formatNumber } from '@/lib/dashboard-presentation'
 import {
+  SLOTS,
+  WEEKDAYS,
   agentTotals,
+  callbackSlots,
   dayLabel,
+  insightsOf,
+  numberToCall,
+  replyBySlot,
+  slotGrid,
   doctorRows,
   followupTotals,
   formatMinutes,
@@ -22,6 +29,11 @@ import {
   type CallCenterReport,
 } from '@/lib/call-center'
 
+function displayRange(from: string, to: string) {
+  const f = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return `${f(from)} to ${f(to)}`
+}
+
 function pct(value: number | null) {
   return value == null ? '—' : `${value}%`
 }
@@ -34,6 +46,16 @@ function Tile({ label, value, note, main }: { label: string; value: string; note
       <p className="mt-1 text-xs text-slate-600">{note}</p>
     </div>
   )
+}
+
+function heat(value: number | null, max = 100) {
+  if (value == null) return 'bg-white text-slate-400'
+  const r = value / max
+  if (r >= 0.75) return 'bg-teal-700 text-white'
+  if (r >= 0.6) return 'bg-teal-500 text-white'
+  if (r >= 0.45) return 'bg-teal-200 text-teal-950'
+  if (r >= 0.3) return 'bg-teal-100 text-teal-950'
+  return 'bg-slate-50 text-slate-700'
 }
 
 function Card({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
@@ -89,6 +111,11 @@ export function CallCenter({ reloadKey }: { reloadKey: number }) {
   const followups = useMemo(() => followupTotals(days), [days])
   const monthsList = useMemo(() => (report ? reportMonths(report) : []), [report])
   const shownMonth = month ?? monthsList.filter((m) => !report || m < report.today.slice(0, 7) + '-01').at(-1) ?? monthsList.at(-1) ?? ''
+  const ins = useMemo(() => (report ? insightsOf(report) : null), [report])
+  const grid = useMemo(() => (ins ? slotGrid(ins) : null), [ins])
+  const replySlots = useMemo(() => (ins ? replyBySlot(ins) : []), [ins])
+  const ntc = useMemo(() => (ins ? numberToCall(ins) : []), [ins])
+  const cbSlots = useMemo(() => (ins ? callbackSlots(ins) : []), [ins])
   const doctors = useMemo(() => (report && shownMonth ? doctorRows(report, shownMonth) : []), [report, shownMonth])
   const offers = useMemo(() => (report && shownMonth ? offerRows(report, shownMonth) : []), [report, shownMonth])
 
@@ -232,6 +259,194 @@ export function CallCenter({ reloadKey }: { reloadKey: number }) {
           </table>
         </div>
       </Card>
+
+      {ins && grid && (
+        <section className="space-y-4" aria-label="Granular performance">
+          <div>
+            <h3 className="text-lg font-semibold">What drives bookings</h3>
+            <p className="mt-1 text-xs text-slate-600">
+              Rebuilt every morning at 7 AM. Chats: new Messenger chats since late December 2026, when Zernio history starts. Leads and calls: {displayRange(ins.from_90, ins.to)}. Agents and follow-ups: {displayRange(ins.from_60, ins.to)}.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <Tile main label="First reply to a new chat" value={formatMinutes(ins.first_reply.total?.med)} note={`typical wait for a person · ${pct(share(ins.first_reply.total?.within15 ?? 0, ins.first_reply.total?.n ?? 0))} within 15 min`} />
+            <Tile label="New chats with no reply" value={formatNumber((ins.first_reply.total?.n ?? 0) - (ins.first_reply.total?.replied ?? 0))} note={`of ${formatNumber(ins.first_reply.total?.n ?? 0)} new chats`} />
+            <Tile main label="Night chats answered by 10 AM" value={pct(share(ins.night?.by_10am ?? 0, ins.night?.n ?? 0))} note={`${formatNumber(ins.night?.by_10am ?? 0)} of ${formatNumber(ins.night?.n ?? 0)} chats from 9 PM to 9 AM`} />
+            <Tile label="Numbers called within 15 min" value={pct(share(ntc[0]?.n ?? 0, ntc.reduce((t, x) => t + x.n, 0)))} note={`of ${formatNumber(ntc.reduce((t, x) => t + x.n, 0))} numbers typed in chat`} />
+          </div>
+
+          <Card title="Booking rate by day and time the lead came in" note="Share of CRM leads that got an appointment. Cells with fewer than 10 leads show a dash. The number under each rate is the leads behind it.">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[44rem] text-sm">
+                <caption className="sr-only">Booking rate by weekday and time</caption>
+                <thead className="text-xs text-slate-600">
+                  <tr>
+                    <th scope="col" className="p-2 text-left">Day</th>
+                    {SLOTS.map((sl) => <th key={sl.key} scope="col" className="whitespace-nowrap p-2 text-center">{sl.label}</th>)}
+                    <th scope="col" className="p-2 text-center">Whole day</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {WEEKDAYS.map(([d, label], i) => (
+                    <tr key={d}>
+                      <th scope="row" className="p-2 text-left font-medium">{label}</th>
+                      {SLOTS.map((sl) => {
+                        const c = grid.at(d, sl.key)
+                        return (
+                          <td key={sl.key} className="p-1">
+                            <div className={`rounded-md p-2 text-center tabular-nums ${heat(c.bookedShare)}`}>
+                              <span className="block font-semibold">{pct(c.bookedShare)}</span>
+                              <span className="block text-[11px] opacity-80">{formatNumber(c.leads)}</span>
+                            </div>
+                          </td>
+                        )
+                      })}
+                      <td className="p-1">
+                        <div className="rounded-md border p-2 text-center tabular-nums">
+                          <span className="block font-semibold">{pct(grid.byWeekday[i].bookedShare)}</span>
+                          <span className="block text-[11px] text-slate-500">{formatNumber(grid.byWeekday[i].leads)}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <th scope="row" className="p-2 text-left font-medium">All days</th>
+                    {grid.bySlot.map((c) => (
+                      <td key={c.key} className="p-1">
+                        <div className="rounded-md border p-2 text-center tabular-nums">
+                          <span className="block font-semibold">{pct(c.bookedShare)}</span>
+                          <span className="block text-[11px] text-slate-500">{formatNumber(c.leads)}</span>
+                        </div>
+                      </td>
+                    ))}
+                    <td />
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          <Card title="New leads against logged calls, per day" note="Average on that weekday. An amber cell has more new leads than logged calls, which points to too few people on the phones then.">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[44rem] text-sm">
+                <caption className="sr-only">Leads and calls by weekday and time</caption>
+                <thead className="text-xs text-slate-600">
+                  <tr>
+                    <th scope="col" className="p-2 text-left">Day</th>
+                    {SLOTS.map((sl) => <th key={sl.key} scope="col" className="whitespace-nowrap p-2 text-center">{sl.label}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {WEEKDAYS.map(([d, label]) => (
+                    <tr key={d}>
+                      <th scope="row" className="p-2 text-left font-medium">{label}</th>
+                      {SLOTS.map((sl) => {
+                        const c = grid.at(d, sl.key)
+                        const short = c.leadsPerDay >= 1 && c.leadsPerDay > c.callsPerDay
+                        return (
+                          <td key={sl.key} className="p-1">
+                            <div className={`rounded-md p-2 text-center text-xs tabular-nums ${short ? 'bg-amber-100 text-amber-950' : 'bg-slate-50 text-slate-700'}`}>
+                              <span className="block"><span className="font-semibold">{c.leadsPerDay}</span> leads</span>
+                              <span className="block">{c.callsPerDay} calls</span>
+                            </div>
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card title="First reply to new chats, by time the chat came in" note="A person's first reply, after any automatic reply.">
+              <table className="w-full text-sm">
+                <caption className="sr-only">First reply by time</caption>
+                <thead className="text-xs text-slate-600">
+                  <tr>{['Chat came in', 'New chats', 'Typical wait', 'Within 15 min', 'No reply'].map((h, i) => <th key={h} scope="col" className={`p-2 ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {replySlots.map((r) => (
+                    <tr key={r.key} className="border-t">
+                      <th scope="row" className="p-2 text-left font-medium">{r.label}</th>
+                      <td className="p-2 text-right tabular-nums">{formatNumber(r.n)}</td>
+                      <td className="p-2 text-right tabular-nums">{formatMinutes(r.typicalMin)}</td>
+                      <td className="p-2 text-right tabular-nums">{pct(r.within15Share)}</td>
+                      <td className="p-2 text-right tabular-nums">{formatNumber(r.n - r.replied)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+
+            <Card title="From a number in chat to the first call" note="Phone numbers patients typed in Messenger, by how long until an agent logged a call to that number, and whether a booking followed.">
+              <table className="w-full text-sm">
+                <caption className="sr-only">Number to call</caption>
+                <thead className="text-xs text-slate-600">
+                  <tr>{['Wait to call', 'Numbers', 'Booked', 'Booking rate'].map((h, i) => <th key={h} scope="col" className={`p-2 ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {ntc.map((r) => (
+                    <tr key={r.k} className="border-t">
+                      <th scope="row" className="p-2 text-left font-medium">{r.label}</th>
+                      <td className="p-2 text-right tabular-nums">{formatNumber(r.n)}</td>
+                      <td className="p-2 text-right tabular-nums">{formatNumber(r.booked)}</td>
+                      <td className="p-2 text-right tabular-nums">{r.n >= 10 ? pct(r.bookedShare) : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-2 text-xs text-slate-500">Rates show once a row has 10 numbers. This fills in over the coming weeks.</p>
+            </Card>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card title="Agent results" note="Appointments each agent created. Visited means the visit is confirmed against an MIS bill; revenue is that bill.">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[30rem] text-sm">
+                  <caption className="sr-only">Agent results</caption>
+                  <thead className="text-xs text-slate-600">
+                    <tr>{['Agent', 'Booked', 'Date passed', 'Visited', 'Show-up', 'Revenue'].map((h, i) => <th key={h} scope="col" className={`p-2 ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr>
+                  </thead>
+                  <tbody>
+                    {ins.agents.map((a) => (
+                      <tr key={a.agent} className="border-t">
+                        <th scope="row" className={`p-2 text-left font-medium ${a.agent === 'Not recorded' ? 'text-slate-500' : ''}`}>{a.agent}</th>
+                        <td className="p-2 text-right tabular-nums">{formatNumber(a.booked)}</td>
+                        <td className="p-2 text-right tabular-nums">{formatNumber(a.due)}</td>
+                        <td className="p-2 text-right tabular-nums">{formatNumber(a.visited)}</td>
+                        <td className="p-2 text-right tabular-nums">{pct(share(a.visited, a.due))}</td>
+                        <td className="p-2 text-right tabular-nums">{formatMoney(a.revenue)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            <Card title="Best time to call back" note="Follow-up calls from the outgoing call list, by hour of the call. Reached counts any answer; booked counts a new appointment.">
+              <table className="w-full text-sm">
+                <caption className="sr-only">Follow-up results by time</caption>
+                <thead className="text-xs text-slate-600">
+                  <tr>{['Time of call', 'Calls', 'Reached', 'Booked'].map((h, i) => <th key={h} scope="col" className={`p-2 ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {cbSlots.map((r) => (
+                    <tr key={r.key} className="border-t">
+                      <th scope="row" className="p-2 text-left font-medium">{r.label}</th>
+                      <td className="p-2 text-right tabular-nums">{formatNumber(r.n)}</td>
+                      <td className="p-2 text-right tabular-nums">{pct(r.reachedShare)}</td>
+                      <td className="p-2 text-right tabular-nums">{pct(r.bookedShare)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          </div>
+        </section>
+      )}
 
       <Card title="Day by day">
         <div className="overflow-x-auto">

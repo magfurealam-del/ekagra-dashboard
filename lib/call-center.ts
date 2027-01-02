@@ -233,3 +233,121 @@ export function monthLabel(month: string) {
 export function dayLabel(day: string) {
   return new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
 }
+
+// ---- Granular insights (rebuilt at 7:02 AM Dhaka) ----
+
+export type ReplyStat = { k: number; n: number; replied: number; within15: number; med: number | null }
+export type CallCenterInsights = {
+  from_60: string
+  from_90: string
+  to: string
+  refreshed_at?: string | null
+  first_reply: { total: ReplyStat | null; by_hour: ReplyStat[]; by_dow: ReplyStat[] }
+  night: { n: number; by_10am: number; med: number | null } | null
+  number_to_call: { k: string; n: number; booked: number }[]
+  booking_grid: [number, number, number, number, number][] // weekday, hour, leads, booked, visited
+  call_grid: [number, number, number][] // weekday, hour, calls
+  weekday_counts: Record<string, number>
+  agents: { agent: string; booked: number; due: number; visited: number; revenue: number }[]
+  callback_hours: { h: number; n: number; reached: number; booked: number }[]
+}
+
+export function insightsOf(report: CallCenterReport): CallCenterInsights | null {
+  const i = (report as CallCenterReport & { insights?: CallCenterInsights | null }).insights
+  return i && Array.isArray(i.booking_grid) && i.first_reply ? i : null
+}
+
+export const WEEKDAYS: [number, string][] = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']]
+
+// Three-hour slots across the working day, with the night in one slot.
+export const SLOTS: { key: string; label: string; hours: number[] }[] = [
+  { key: 'morning', label: '9 AM–12 PM', hours: [9, 10, 11] },
+  { key: 'midday', label: '12–3 PM', hours: [12, 13, 14] },
+  { key: 'afternoon', label: '3–6 PM', hours: [15, 16, 17] },
+  { key: 'evening', label: '6–9 PM', hours: [18, 19, 20] },
+  { key: 'late', label: '9 PM–12 AM', hours: [21, 22, 23] },
+  { key: 'night', label: '12–9 AM', hours: [0, 1, 2, 3, 4, 5, 6, 7, 8] },
+]
+
+export type GridCell = { leads: number; booked: number; visited: number; calls: number; bookedShare: number | null; leadsPerDay: number; callsPerDay: number }
+
+// Weekday by slot: booking rate of leads created then, and average leads and calls per such day.
+export function slotGrid(ins: CallCenterInsights) {
+  const cells = new Map<string, GridCell>()
+  const key = (d: number, s: string) => `${d}|${s}`
+  const slotOf = (h: number) => SLOTS.find((s) => s.hours.includes(h))?.key ?? 'night'
+  for (const [d] of WEEKDAYS) for (const s of SLOTS) cells.set(key(d, s.key), { leads: 0, booked: 0, visited: 0, calls: 0, bookedShare: null, leadsPerDay: 0, callsPerDay: 0 })
+  for (const [d, h, n, booked, visited] of ins.booking_grid) {
+    const c = cells.get(key(d, slotOf(h)))
+    if (!c) continue
+    c.leads += num(n); c.booked += num(booked); c.visited += num(visited)
+  }
+  for (const [d, h, n] of ins.call_grid) {
+    const c = cells.get(key(d, slotOf(h)))
+    if (c) c.calls += num(n)
+  }
+  for (const [d] of WEEKDAYS) {
+    const days = num(ins.weekday_counts[String(d)]) || 1
+    for (const s of SLOTS) {
+      const c = cells.get(key(d, s.key))!
+      c.bookedShare = c.leads >= 10 ? share(c.booked, c.leads) : null
+      c.leadsPerDay = Math.round((c.leads / days) * 10) / 10
+      c.callsPerDay = Math.round((c.calls / days) * 10) / 10
+    }
+  }
+  const at = (d: number, s: string) => cells.get(key(d, s))!
+  const byWeekday = WEEKDAYS.map(([d, label]) => {
+    const row = SLOTS.map((s) => at(d, s.key))
+    const leads = row.reduce((t, c) => t + c.leads, 0)
+    const booked = row.reduce((t, c) => t + c.booked, 0)
+    return { d, label, leads, booked, bookedShare: share(booked, leads) }
+  })
+  const bySlot = SLOTS.map((s) => {
+    const col = WEEKDAYS.map(([d]) => at(d, s.key))
+    const leads = col.reduce((t, c) => t + c.leads, 0)
+    const booked = col.reduce((t, c) => t + c.booked, 0)
+    const calls = col.reduce((t, c) => t + c.calls, 0)
+    return { key: s.key, label: s.label, leads, booked, calls, bookedShare: share(booked, leads) }
+  })
+  return { at, byWeekday, bySlot }
+}
+
+// First reply to new chats grouped into the same slots.
+export function replyBySlot(ins: CallCenterInsights) {
+  return SLOTS.map((s) => {
+    const rows = ins.first_reply.by_hour.filter((r) => s.hours.includes(num(r.k)))
+    const n = rows.reduce((t, r) => t + num(r.n), 0)
+    const replied = rows.reduce((t, r) => t + num(r.replied), 0)
+    const within15 = rows.reduce((t, r) => t + num(r.within15), 0)
+    let w = 0
+    let total = 0
+    for (const r of rows) if (r.med != null && num(r.replied) > 0) { total += num(r.med) * num(r.replied); w += num(r.replied) }
+    return { key: s.key, label: s.label, n, replied, within15Share: share(within15, n), typicalMin: w ? Math.round(total / w) : null }
+  })
+}
+
+export const NUMBER_TO_CALL_LABELS: [string, string][] = [
+  ['under_15m', 'Called within 15 min'],
+  ['15_60m', '15 to 60 min'],
+  ['1_4h', '1 to 4 hours'],
+  ['over_4h', 'Over 4 hours'],
+  ['not_called', 'No call logged'],
+]
+
+export function numberToCall(ins: CallCenterInsights) {
+  return NUMBER_TO_CALL_LABELS.map(([k, label]) => {
+    const r = ins.number_to_call.find((x) => x.k === k)
+    const n = num(r?.n)
+    return { k, label, n, booked: num(r?.booked), bookedShare: share(num(r?.booked), n) }
+  })
+}
+
+export function callbackSlots(ins: CallCenterInsights) {
+  return SLOTS.map((s) => {
+    const rows = ins.callback_hours.filter((r) => s.hours.includes(num(r.h)))
+    const n = rows.reduce((t, r) => t + num(r.n), 0)
+    const reached = rows.reduce((t, r) => t + num(r.reached), 0)
+    const booked = rows.reduce((t, r) => t + num(r.booked), 0)
+    return { key: s.key, label: s.label, n, reached, booked, reachedShare: n >= 10 ? share(reached, n) : null, bookedShare: n >= 10 ? share(booked, n) : null }
+  })
+}

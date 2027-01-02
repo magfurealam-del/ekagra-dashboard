@@ -672,6 +672,10 @@
     {
       "file": "20270102122500_meta_spend_from_may.sql",
       "sha256": "b65a32d38dee76727765ea94ea1a7013ab21325865d35b52995673d4242899f6"
+    },
+    {
+      "file": "20270102131500_call_center_insights.sql",
+      "sha256": "6727181a90097875e17a8ffca154a2b5f98c178dd7a3975745700d4184a6ed2c"
     }
   ]
 }
