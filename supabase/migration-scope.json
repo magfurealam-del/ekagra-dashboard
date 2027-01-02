@@ -380,6 +380,10 @@
     {
       "file": "20270102013000_patient_care_type.sql",
       "sha256": "cf31dd9641668c1ee8395bdc653df8e26706df46926390d82a88c4e2fba43035"
+    },
+    {
+      "file": "20270102051000_patient_visits.sql",
+      "sha256": "9aa6ec55d991fabf7ce16f0957491aad0cca07770f8d865273c058a95cf4c348"
     }
   ]
 }

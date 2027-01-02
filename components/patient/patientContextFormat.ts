@@ -110,10 +110,11 @@ export function groupByDay<T extends { at?: string | null }>(items: T[]): DayGro
   return groups
 }
 
-export type TimelineFilter = 'all' | 'messages' | 'calls' | 'notes'
+export type TimelineFilter = 'all' | 'visits' | 'messages' | 'calls' | 'notes'
 
 export const TIMELINE_FILTERS: { key: TimelineFilter; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'visits', label: 'Visits' },
   { key: 'messages', label: 'Messages' },
   { key: 'calls', label: 'Calls' },
   { key: 'notes', label: 'Notes' },
@@ -123,6 +124,7 @@ const NOTE_KINDS = new Set(['lead', 'follow_up', 'appointment', 'note', 'chat_su
 
 export function matchesFilter(item: Pick<TimelineItem, 'kind'>, filter: TimelineFilter): boolean {
   if (filter === 'all') return true
+  if (filter === 'visits') return item.kind === 'visit'
   if (filter === 'messages') return item.kind === 'message'
   if (filter === 'calls') return item.kind === 'call'
   return NOTE_KINDS.has(String(item.kind))
@@ -133,9 +135,10 @@ export function filterTimeline<T extends Pick<TimelineItem, 'kind'>>(items: T[],
 }
 
 export function countByFilter(items: Pick<TimelineItem, 'kind'>[]): Record<TimelineFilter, number> {
-  const counts: Record<TimelineFilter, number> = { all: items.length, messages: 0, calls: 0, notes: 0 }
+  const counts: Record<TimelineFilter, number> = { all: items.length, visits: 0, messages: 0, calls: 0, notes: 0 }
   for (const item of items) {
-    if (matchesFilter(item, 'messages')) counts.messages += 1
+    if (matchesFilter(item, 'visits')) counts.visits += 1
+    else if (matchesFilter(item, 'messages')) counts.messages += 1
     else if (matchesFilter(item, 'calls')) counts.calls += 1
     else if (matchesFilter(item, 'notes')) counts.notes += 1
   }
@@ -281,4 +284,37 @@ export function buildBriefLines(summary: PatientContextSummary | null | undefine
   }
 
   return lines
+}
+
+export type MonthGroup<T> = { month: string; label: string; days: DayGroup<T>[] }
+
+/** Group already-sorted items by clinic month, then by day inside each month. */
+export function groupByMonth<T extends { at?: string | null }>(items: T[]): MonthGroup<T>[] {
+  const months: MonthGroup<T>[] = []
+  for (const day of groupByDay(items)) {
+    const month = day.day === 'unknown' ? 'unknown' : day.day.slice(0, 7)
+    let last = months[months.length - 1]
+    if (!last || last.month !== month) {
+      const label = month === 'unknown'
+        ? 'Date not recorded'
+        : new Date(`${month}-15T12:00:00+06:00`).toLocaleDateString('en-GB', { timeZone: CLINIC_TZ, month: 'long', year: 'numeric' })
+      last = { month, label, days: [] }
+      months.push(last)
+    }
+    last.days.push(day)
+  }
+  return months
+}
+
+/** Big and small parts of a day's date for the timeline's date column. */
+export function dayParts(dayKey: string, now: number = Date.now()): { big: string; small: string } {
+  if (dayKey === 'unknown') return { big: 'No date', small: '' }
+  const date = new Date(`${dayKey}T12:00:00+06:00`)
+  if (Number.isNaN(date.getTime())) return { big: dayKey, small: '' }
+  const big = date.toLocaleDateString('en-GB', { timeZone: CLINIC_TZ, day: 'numeric', month: 'short' })
+  const label = dayLabel(dayKey, now)
+  const small = label === 'Today' || label === 'Yesterday'
+    ? label
+    : date.toLocaleDateString('en-GB', { timeZone: CLINIC_TZ, weekday: 'short' }) + ' · ' + relativeTime(`${dayKey}T12:00:00+06:00`, now)
+  return { big, small }
 }

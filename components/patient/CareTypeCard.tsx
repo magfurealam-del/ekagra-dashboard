@@ -36,26 +36,17 @@ export default function CareTypeCard({ patientId, variant = 'panel' }: { patient
 
   const info = state && state.id === patientId ? state.info : null
   if (!patientId || !info) return null
-  const tips = info.talk_tips ?? []
 
   return (
     <section
       aria-label="Care type"
-      className={`rounded-md border border-slate-200 bg-white ${variant === 'page' ? 'p-3 mb-4' : 'p-2.5 mb-3'}`}
+      className={`rounded-md border border-slate-200 bg-white ${variant === 'page' ? 'p-3' : 'p-2.5'}`}
     >
       <div className="flex items-center gap-2 flex-wrap">
         <CareTypeBadge type={info.care_type} />
         <span className="text-xs font-semibold text-slate-700">{info.label || careTypeStyle(info.care_type)?.label}</span>
       </div>
       {info.summary && <p className="mt-1 text-xs text-slate-600">{info.summary}</p>}
-      {tips.length > 0 && (
-        <div className="mt-2">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">How to talk to them</div>
-          <ul className="mt-1 list-disc pl-4 space-y-0.5 text-xs text-slate-700">
-            {tips.map((t) => <li key={t}>{t}</li>)}
-          </ul>
-        </div>
-      )}
     </section>
   )
 }

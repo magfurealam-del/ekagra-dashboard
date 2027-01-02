@@ -96,7 +96,7 @@ test('timeline filters: Notes covers lead, follow-up, appointment, note and chat
   assert.equal(filterTimeline(items, 'messages').length, 2)
   assert.equal(filterTimeline(items, 'calls').length, 1)
   assert.equal(filterTimeline(items, 'notes').length, 5)
-  assert.deepEqual(countByFilter(items), { all: 8, messages: 2, calls: 1, notes: 5 })
+  assert.deepEqual(countByFilter(items), { all: 8, visits: 0, messages: 2, calls: 1, notes: 5 })
 })
 
 test('sortNewestFirst puts undated items last and keeps ties stable', () => {
@@ -167,4 +167,14 @@ test('brief lines use only known facts and never show 0 for unknown counts', () 
   ])
   assert.deepEqual(buildBriefLines({}, now), [])
   assert.deepEqual(buildBriefLines(null, now), [])
+})
+
+test('groupByMonth groups days under months and dayParts gives a prominent date', async () => {
+  const { groupByMonth, dayParts } = await import('./patientContextFormat.ts')
+  const months = groupByMonth([
+    { at: '2026-12-28T10:00:00+06:00' }, { at: '2026-12-02T10:00:00+06:00' }, { at: '2026-11-12T10:00:00+06:00' },
+  ])
+  assert.deepEqual(months.map((m) => m.days.length), [2, 1])
+  assert.equal(months[0].label, 'December 2026')
+  assert.equal(dayParts('2026-12-28', Date.parse('2027-01-02T06:00:00Z')).big, '28 Dec')
 })

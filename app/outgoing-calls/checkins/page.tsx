@@ -192,7 +192,7 @@ export default function CheckinsPage() {
           This list is only visible to call center staff.
         </div>
       ) : (
-        <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-4 flex-1 min-h-0 [overflow-wrap:anywhere]">
+        <div className="grid min-w-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)] gap-4 flex-1 min-h-0 [overflow-wrap:anywhere]">
           <div className="min-h-0 min-w-0 bg-white rounded-xl border border-slate-200 overflow-y-auto max-h-[70vh] lg:max-h-none">
             {showSkeleton ? (
               <div className="p-4 space-y-3" aria-busy="true" aria-label="Loading today's list">
@@ -209,18 +209,34 @@ export default function CheckinsPage() {
             )}
           </div>
 
-          <div className="min-h-0 min-w-0 overflow-y-auto space-y-4">
+          <div className="min-h-0 min-w-0 overflow-y-auto">
             {selected ? (
-              <>
-                <OutcomeCard key={selected.item.item_id} item={selected.item} group={selected.group} onSaved={handleSaved} onError={(text) => showToast({ tone: 'error', text })} />
-                <div className="bg-white rounded-xl border border-slate-200 p-4">
-                  <h3 className="text-sm font-semibold text-slate-700 mb-3">History</h3>
-                  <PatientContext patientId={selected.item.patient_id} phone={selected.item.phone} variant="panel" />
-                </div>
-              </>
+              <div className="bg-white rounded-xl border border-slate-200 p-4">
+                <h3 className="text-sm font-semibold text-slate-800">{selected.item.name || 'Unnamed'}</h3>
+                <p className="mb-3 text-xs text-slate-500">{[selected.item.phone, selected.item.area, selected.group.label].filter(Boolean).join(' · ')}</p>
+                <PatientContext
+                  key={selected.item.item_id}
+                  patientId={selected.item.patient_id}
+                  phone={selected.item.phone}
+                  variant="panel"
+                  warmth={typeof selected.item.warmth_score === 'number'
+                    ? { score: selected.item.warmth_score, reasons: selected.item.warmth_reasons ?? [] }
+                    : null}
+                />
+              </div>
             ) : (
               <div className="bg-white rounded-xl border border-slate-200 h-full min-h-[240px] flex items-center justify-center text-sm text-slate-400 p-6">
                 Pick a person from the list
+              </div>
+            )}
+          </div>
+
+          <div className="min-h-0 min-w-0 overflow-y-auto">
+            {selected ? (
+              <OutcomeCard key={selected.item.item_id} item={selected.item} group={selected.group} onSaved={handleSaved} onError={(text) => showToast({ tone: 'error', text })} />
+            ) : (
+              <div className="bg-white rounded-xl border border-slate-200 h-full min-h-[240px] flex items-center justify-center text-sm text-slate-400 p-6">
+                Call result
               </div>
             )}
           </div>
@@ -307,12 +323,6 @@ function GroupSection({
             .sort((a, b) => b[1] - a[1])
             .map(([type, n]) => `${n} ${(careTypeStyle(type)?.label ?? type).toLowerCase()}`)
             .join(' · ')}
-        </div>
-      )}
-      {group.opening_line && (
-        <div className="mx-3 mt-2 mb-1 rounded-md border border-teal-100 bg-teal-50 px-2.5 py-2 text-xs italic text-teal-900">
-          {group.opening_line}
-          <span className="not-italic text-teal-700"> Each person below has an opening fitted to their care when you open them.</span>
         </div>
       )}
       {group.items.length === 0 ? (
@@ -461,11 +471,6 @@ function OutcomeCard({
         <div className="flex items-center gap-1.5 flex-wrap">
           <CareTypeBadge type={item.care_type} />
           {item.care_summary && <span className="text-xs text-slate-600">{item.care_summary}</span>}
-        </div>
-      )}
-      {(item.opening_line || group.opening_line) && (
-        <div className="rounded-md border border-teal-100 bg-teal-50 px-2.5 py-2 text-xs text-teal-900">
-          <span className="font-semibold not-italic">Say this:</span> <span className="italic">{item.opening_line || group.opening_line}</span>
         </div>
       )}
       {(item.offer ?? group.offer) && (
