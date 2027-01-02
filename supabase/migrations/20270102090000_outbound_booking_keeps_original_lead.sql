@@ -4,6 +4,8 @@
 -- attributions are not made."
 -- Original lead = the queue's own lead when the queue came from crm_leads,
 -- else the person's first lead by patient or phone. No lead is ever created.
+-- Magfur picked 10 PM Dhaka (Jan 2): the booking change and the backfill run
+-- from a one-time cron job at 16:00 UTC, which unschedules itself.
 
 create or replace function public.outbound_original_lead_id(p_queue_id bigint)
 returns bigint
@@ -24,6 +26,23 @@ as $$
 $$;
 revoke all on function public.outbound_original_lead_id(bigint) from public, anon, authenticated;
 
+create or replace function mis_internal.install_outbound_booking_link()
+returns text
+language plpgsql
+security definer
+set search_path to 'public', 'pg_temp'
+as $install$
+declare
+  v_rows integer := 0;
+begin
+  -- Only while calls are quiet: 10 PM to 11:59 PM Dhaka.
+  if extract(hour from (now() at time zone 'Asia/Dhaka')) < 22 then
+    return 'waiting for 10 PM Dhaka';
+  end if;
+  set local lock_timeout = '2s';
+  set local statement_timeout = '60s';
+
+  execute $def$
 CREATE OR REPLACE FUNCTION public.book_appointment_from_call(p_attempt_id bigint, p_appointment_date date, p_appointment_time text, p_doctor_service text, p_branch text, p_notes text DEFAULT NULL::text, p_agent_name text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -93,18 +112,30 @@ BEGIN
     'lead_id', v_lead_id
   );
 END;
-$function$;
+$function$
+$def$;
 
--- Earlier outbound bookings (165 on Jan 2) get the same link; only empty fields are filled.
-update public.crm_appointments ap
-set lead_id = x.lead_id,
-    patient_id = coalesce(ap.patient_id, (select l.patient_id from public.crm_leads l where l.id = x.lead_id))
-from (
-  select a.booked_appointment_id as appointment_id, public.outbound_original_lead_id(a.queue_id) as lead_id
-  from public.outgoing_call_attempts a
-  where a.booked_appointment_id is not null
-) x
-where ap.id = x.appointment_id
-  and ap.source_system = 'outgoing_call_queue'
-  and ap.lead_id is null
-  and x.lead_id is not null;
+  -- Earlier outbound bookings (165 on Jan 2) get the same link; only empty fields are filled.
+  update public.crm_appointments ap
+  set lead_id = x.lead_id,
+      patient_id = coalesce(ap.patient_id, (select l.patient_id from public.crm_leads l where l.id = x.lead_id))
+  from (
+    select a.booked_appointment_id as appointment_id, public.outbound_original_lead_id(a.queue_id) as lead_id
+    from public.outgoing_call_attempts a
+    where a.booked_appointment_id is not null
+  ) x
+  where ap.id = x.appointment_id
+    and ap.source_system = 'outgoing_call_queue'
+    and ap.lead_id is null
+    and x.lead_id is not null;
+  get diagnostics v_rows = row_count;
+
+  perform cron.unschedule('install-outbound-booking-link');
+  return format('installed; %s earlier outbound bookings linked', v_rows);
+end;
+$install$;
+revoke all on function mis_internal.install_outbound_booking_link() from public, anon, authenticated;
+
+-- Tries every 5 minutes from 10 PM to 11:55 PM Dhaka on Jan 2 (retries after a lock wait).
+select cron.schedule('install-outbound-booking-link', '*/5 16-17 2 1 *',
+  $cron$select mis_internal.install_outbound_booking_link()$cron$);
