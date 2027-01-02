@@ -112,6 +112,12 @@ export default function LeadIntakePage() {
   const [toast, setToast] = useState('')
   const [copyLabel, setCopyLabel] = useState('Copy Message')
   const [form, setForm] = useState<any>(blankForm)
+  // The caller's earlier CRM lead. When the caller is that same person, the original
+  // source, ad and clinical reason stay as first recorded, so one person never gets
+  // two attributions; only the new call and appointment are entered.
+  const [priorLead, setPriorLead] = useState<PriorLead | null>(null)
+  const [priorFromPhoneOnly, setPriorFromPhoneOnly] = useState(false)
+  const [differentPerson, setDifferentPerson] = useState(false)
 
   const {options:doctorOpts,error:doctorListError} = useBookingDoctors()
   const serviceTypeOpts = useDropdownOptions('service_type')
@@ -219,12 +225,20 @@ export default function LeadIntakePage() {
     } else {
       setLookupState('new')
       set('phone', normalizeBdPhone(phone))
-      set('new_old_status', 'New')
+      const prior = toPriorLead(result.leads || [])
+      setPriorLead(prior)
+      setPriorFromPhoneOnly(!!prior)
+      setDifferentPerson(false)
+      set('new_old_status', prior ? 'Old' : 'New')
     }
   }
 
   async function loadPatientCard(patientId: number) {
     const todayDhaka = new Date().toLocaleString('en-CA', { timeZone: 'Asia/Dhaka' }).slice(0, 10)
+    setPriorLead(null); setPriorFromPhoneOnly(false); setDifferentPerson(false)
+    supabase.from('crm_leads').select(PRIOR_LEAD_COLUMNS).eq('patient_id', patientId)
+      .order('created_at', { ascending: true }).limit(50)
+      .then(({ data: leads }) => setPriorLead(toPriorLead(leads || [])))
     const [{ data }, { data: queueRows }] = await Promise.all([
       supabase.from('patient_master_view').select('*').eq('patient_id', patientId).single(),
       supabase
@@ -278,12 +292,39 @@ export default function LeadIntakePage() {
   }
 
   function markNewPatient() {
+    setPriorLead(null); setPriorFromPhoneOnly(false); setDifferentPerson(false)
     setPatientCard(null)
     setOutboundQueueWarning(false)
     setMatches([])
     setLookupState('new')
     set('new_old_status', 'New')
   }
+
+  const lockedToPrior = !!priorLead && (
+    (lookupState === 'found' && !!patientCard && form.household_check === 'same_patient')
+    || (lookupState === 'new' && priorFromPhoneOnly && !differentPerson)
+  )
+  const lockedValue = (key: keyof PriorLead) => (lockedToPrior && priorLead?.[key]) ? String(priorLead[key]) : ''
+
+  // Fill the original values in while locked; clear them again if the agent then says
+  // the caller is someone else on this number.
+  const wasLockedRef = useRef(false)
+  useEffect(() => {
+    if (lockedToPrior && priorLead) {
+      setForm((f: any) => {
+        const next = { ...f, new_old_status: 'Old' }
+        for (const [formKey, priorKey] of LOCKED_FIELDS) if (priorLead[priorKey]) next[formKey] = priorLead[priorKey]
+        return next
+      })
+    } else if (wasLockedRef.current) {
+      setForm((f: any) => {
+        const next = { ...f }
+        for (const [formKey] of LOCKED_FIELDS) next[formKey] = (blankForm as any)[formKey]
+        return next
+      })
+    }
+    wasLockedRef.current = lockedToPrior
+  }, [lockedToPrior, priorLead])
 
   const requiresAppointmentFields = form.intake_outcome === 'appointment_booked'
   const isSuppressed = SUPPRESSED_OUTCOMES.includes(form.intake_outcome)
@@ -406,6 +447,8 @@ export default function LeadIntakePage() {
       setPatientIdQuery('')
       setNameQuery('')
       setPatientCard(null)
+      setPriorLead(null); setPriorFromPhoneOnly(false); setDifferentPerson(false)
+      wasLockedRef.current = false
       setOutboundQueueWarning(false)
       setMatches([])
       setLookupState('idle')
@@ -547,7 +590,20 @@ export default function LeadIntakePage() {
           </div>
         )}
 
-        {lookupState === 'new' && (
+        {lookupState === 'new' && priorFromPhoneOnly && priorLead && (
+          <div className="border border-teal-200 bg-teal-50 rounded-lg px-4 py-3 text-sm text-slate-700 flex flex-wrap items-center gap-3">
+            <span>
+              {differentPerson
+                ? 'Saving as a different person on this number, with their own source and reason.'
+                : <>This number is already in the CRM as a lead from <span className="font-medium">{priorLead.first_date || 'earlier'}</span>. Its source and reason stay as first recorded.</>}
+            </span>
+            <button type="button" onClick={() => setDifferentPerson((v) => !v)} className="ml-auto text-xs text-teal-800 underline">
+              {differentPerson ? 'It is the same person' : 'A different person on this number'}
+            </button>
+          </div>
+        )}
+
+        {lookupState === 'new' && !priorFromPhoneOnly && (
           <div className="border border-slate-200 bg-slate-50 rounded-lg p-3 text-sm text-slate-600">
             No existing record found — this will be created as a <span className="font-medium">New Patient</span>.
           </div>
@@ -603,9 +659,12 @@ export default function LeadIntakePage() {
                 <SearchableSelect options={callDirectionOpts.options} value={form.call_direction} onChange={(v) => set('call_direction', v)} />
               </Field>
               <Field label="Source channel *">
-                <SearchableSelect options={sourceChannelOpts.options} value={form.source_channel} onChange={(v) => set('source_channel', v)} />
+                {lockedValue('source')
+                  ? <LockedValue v={lockedValue('source')} note={`Original source, from their first lead${priorLead?.first_date ? ` on ${priorLead.first_date}` : ''}`} />
+                  : <SearchableSelect options={sourceChannelOpts.options} value={form.source_channel} onChange={(v) => set('source_channel', v)} />}
               </Field>
           <Field label="Facebook Ad ID">
+            {lockedValue('meta_ad_id') ? <LockedValue v={lockedValue('meta_ad_id')} mono note="The ad from their first lead" /> : <>
             <input
               className="input font-mono"
               inputMode="numeric"
@@ -618,8 +677,10 @@ export default function LeadIntakePage() {
                 {metaAdOptions.find((o) => o.value === form.meta_ad_id)?.label.split(' \u2014 ')[0] ?? 'Not in the ad list yet; it is still saved with the lead.'}
               </p>
             )}
+            </>}
           </Field>
           <Field label="Ad name from Zernio (paste)">
+            {lockedToPrior && (priorLead?.meta_ad_id || priorLead?.pasted_ad_name) ? <LockedValue v={priorLead?.pasted_ad_name || 'Not pasted on the first lead'} /> : <>
             <input
               className="input"
               placeholder="Copy the ad name shown on the chat in Zernio"
@@ -627,14 +688,16 @@ export default function LeadIntakePage() {
               onChange={(e) => set('pasted_ad_name', e.target.value)}
             />
             <AdNameCheck pasted={form.pasted_ad_name} adId={form.meta_ad_id} options={metaAdOptions} />
+            </>}
           </Field>
               <Field label="Doctor / referral name">
+                {lockedValue('referral_name') ? <LockedValue v={lockedValue('referral_name')} /> :
                 <input
                   className="input"
                   placeholder="e.g. Dr. Rahman or referring patient's name"
                   value={form.referral_name}
                   onChange={(e) => set('referral_name', e.target.value)}
-                />
+                />}
               </Field>
               <Field label="Call center agent">
                 <input className="input bg-slate-50 text-slate-600" value={form.agent_name} disabled title="Attributed automatically to your logged-in account" />
@@ -645,36 +708,45 @@ export default function LeadIntakePage() {
           {/* Section 3: Clinical / Reason */}
           <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
             <SectionTitle n={3} title="Clinical / Reason" />
+            {lockedToPrior && (
+              <p className="rounded-md bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-600">
+                Already in the CRM, so the reason stays as recorded on their lead. Enter only the new appointment or follow-up.
+              </p>
+            )}
             <Field label="Lead bucket *">
+              {lockedValue('lead_bucket') ? <LockedValue v={lockedValue('lead_bucket')} /> :
               <div className="flex flex-wrap gap-2">
                 {leadBucketOpts.options.map((b) => (
                   <Chip key={b.value} active={form.lead_bucket === b.value} onClick={() => set('lead_bucket', b.value)}>{b.label}</Chip>
                 ))}
-              </div>
+              </div>}
             </Field>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <Field label="Main concern *">
-                <SearchableSelect options={mainConcernOpts.options} value={form.main_concern} onChange={(v) => set('main_concern', v)} />
+                {lockedValue('main_problem') ? <LockedValue v={lockedValue('main_problem')} /> :
+                <SearchableSelect options={mainConcernOpts.options} value={form.main_concern} onChange={(v) => set('main_concern', v)} />}
               </Field>
               <Field label="Urgency *">
+                {lockedValue('urgency') ? <LockedValue v={lockedValue('urgency')} /> :
                 <div className="flex gap-2">
                   {urgencyOpts.options.map((u) => (
                     <Chip key={u.value} active={form.urgency === u.value} onClick={() => set('urgency', u.value)}>{u.label}</Chip>
                   ))}
-                </div>
+                </div>}
               </Field>
               <Field label="Diabetes">
+                {lockedValue('diabetes_status') ? <LockedValue v={lockedValue('diabetes_status')} /> :
                 <div className="flex gap-2">
                   <Chip active={form.diabetes_status === 'Yes'} onClick={() => set('diabetes_status', 'Yes')}>Yes</Chip>
                   <Chip active={form.diabetes_status === 'No'} onClick={() => set('diabetes_status', 'No')}>No</Chip>
-                </div>
+                </div>}
               </Field>
             </div>
             <Field label="Short notes">
               <textarea
                 className="input min-h-[70px]"
                 maxLength={300}
-                placeholder="Short reason for call or patient concern."
+                placeholder={lockedToPrior ? 'Short note about this call (optional).' : 'Short reason for call or patient concern.'}
                 value={form.notes}
                 onChange={(e) => set('notes', e.target.value)}
               />
@@ -889,6 +961,45 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
     >
       {children}
     </button>
+  )
+}
+
+type PriorLead = {
+  source: string | null; meta_ad_id: string | null; pasted_ad_name: string | null; referral_name: string | null
+  lead_bucket: string | null; main_problem: string | null; urgency: string | null; diabetes_status: string | null
+  first_date: string | null
+}
+const PRIOR_LEAD_COLUMNS = 'source,meta_ad_id,pasted_ad_name,referral_name,lead_bucket,main_problem,urgency,diabetes_status,created_at'
+// Form field and the earlier lead's value that fills it while the form is locked.
+const LOCKED_FIELDS: Array<[string, keyof PriorLead]> = [
+  ['source_channel', 'source'], ['meta_ad_id', 'meta_ad_id'], ['pasted_ad_name', 'pasted_ad_name'],
+  ['referral_name', 'referral_name'], ['lead_bucket', 'lead_bucket'], ['main_concern', 'main_problem'],
+  ['urgency', 'urgency'], ['diabetes_status', 'diabetes_status'],
+]
+// Attribution (source, ad, referral) comes from the person's first lead; the clinical
+// reason from the latest lead that recorded one.
+function toPriorLead(rows: any[]): PriorLead | null {
+  const leads = [...rows].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
+  if (!leads.length) return null
+  const val = (v: any) => (v === null || v === undefined || String(v).trim() === '') ? null : String(v).trim()
+  const first = (k: string) => { for (const l of leads) if (val(l[k])) return val(l[k]); return null }
+  const latest = (k: string) => { for (let i = leads.length - 1; i >= 0; i--) if (val(leads[i][k])) return val(leads[i][k]); return null }
+  const created = leads[0].created_at ? new Date(leads[0].created_at) : null
+  return {
+    source: first('source'), meta_ad_id: first('meta_ad_id'), pasted_ad_name: first('pasted_ad_name'), referral_name: first('referral_name'),
+    lead_bucket: latest('lead_bucket'), main_problem: latest('main_problem'), urgency: latest('urgency'), diabetes_status: latest('diabetes_status'),
+    first_date: created ? created.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Dhaka' }) : null,
+  }
+}
+
+function LockedValue({ v, note, mono }: { v: string; note?: string; mono?: boolean }) {
+  return (
+    <div>
+      <div className={`input bg-slate-100 text-slate-700 cursor-not-allowed flex items-center gap-2 ${mono ? 'font-mono' : ''}`} aria-readonly="true" title="Locked: already recorded for this caller">
+        <span aria-hidden="true">🔒</span><span className="truncate">{v}</span>
+      </div>
+      {note && <p className="mt-1 text-xs text-slate-500">{note}</p>}
+    </div>
   )
 }
 
