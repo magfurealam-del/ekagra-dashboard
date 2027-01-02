@@ -327,10 +327,10 @@ export function CallCenter({ reloadKey }: { reloadKey: number }) {
             </div>
           </Card>
 
-          <Card title="New leads against logged calls, per day" note="Average on that weekday. An amber cell has more new leads than logged calls, which points to too few people on the phones then.">
+          <Card title="Chats coming in against calls logged, per day" note="Average on that weekday. Chats are Messenger chats with a patient message in that slot, from late December. Calls are logged calls over the last 90 days. An amber cell has more chats than calls, which points to too few people answering then.">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[44rem] text-sm">
-                <caption className="sr-only">Leads and calls by weekday and time</caption>
+                <caption className="sr-only">Chats and calls by weekday and time</caption>
                 <thead className="text-xs text-slate-600">
                   <tr>
                     <th scope="col" className="p-2 text-left">Day</th>
@@ -343,11 +343,11 @@ export function CallCenter({ reloadKey }: { reloadKey: number }) {
                       <th scope="row" className="p-2 text-left font-medium">{label}</th>
                       {SLOTS.map((sl) => {
                         const c = grid.at(d, sl.key)
-                        const short = c.leadsPerDay >= 1 && c.leadsPerDay > c.callsPerDay
+                        const short = c.chatsPerDay != null && c.chatsPerDay >= 3 && c.chatsPerDay > c.callsPerDay
                         return (
                           <td key={sl.key} className="p-1">
                             <div className={`rounded-md p-2 text-center text-xs tabular-nums ${short ? 'bg-amber-100 text-amber-950' : 'bg-slate-50 text-slate-700'}`}>
-                              <span className="block"><span className="font-semibold">{c.leadsPerDay}</span> leads</span>
+                              <span className="block"><span className="font-semibold">{c.chatsPerDay ?? '—'}</span> chats</span>
                               <span className="block">{c.callsPerDay} calls</span>
                             </div>
                           </td>

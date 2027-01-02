@@ -248,6 +248,8 @@ export type CallCenterInsights = {
   booking_grid: [number, number, number, number, number][] // weekday, hour, leads, booked, visited
   call_grid: [number, number, number][] // weekday, hour, calls
   weekday_counts: Record<string, number>
+  chat_grid?: [number, number, number][] // weekday, hour, chats with a patient message
+  chat_weekday_counts?: Record<string, number>
   agents: { agent: string; booked: number; due: number; visited: number; revenue: number }[]
   callback_hours: { h: number; n: number; reached: number; booked: number }[]
 }
@@ -269,14 +271,14 @@ export const SLOTS: { key: string; label: string; hours: number[] }[] = [
   { key: 'night', label: '12–9 AM', hours: [0, 1, 2, 3, 4, 5, 6, 7, 8] },
 ]
 
-export type GridCell = { leads: number; booked: number; visited: number; calls: number; bookedShare: number | null; leadsPerDay: number; callsPerDay: number }
+export type GridCell = { leads: number; booked: number; visited: number; calls: number; chats: number; bookedShare: number | null; leadsPerDay: number; callsPerDay: number; chatsPerDay: number | null }
 
 // Weekday by slot: booking rate of leads created then, and average leads and calls per such day.
 export function slotGrid(ins: CallCenterInsights) {
   const cells = new Map<string, GridCell>()
   const key = (d: number, s: string) => `${d}|${s}`
   const slotOf = (h: number) => SLOTS.find((s) => s.hours.includes(h))?.key ?? 'night'
-  for (const [d] of WEEKDAYS) for (const s of SLOTS) cells.set(key(d, s.key), { leads: 0, booked: 0, visited: 0, calls: 0, bookedShare: null, leadsPerDay: 0, callsPerDay: 0 })
+  for (const [d] of WEEKDAYS) for (const s of SLOTS) cells.set(key(d, s.key), { leads: 0, booked: 0, visited: 0, calls: 0, chats: 0, bookedShare: null, leadsPerDay: 0, callsPerDay: 0, chatsPerDay: null })
   for (const [d, h, n, booked, visited] of ins.booking_grid) {
     const c = cells.get(key(d, slotOf(h)))
     if (!c) continue
@@ -286,13 +288,19 @@ export function slotGrid(ins: CallCenterInsights) {
     const c = cells.get(key(d, slotOf(h)))
     if (c) c.calls += num(n)
   }
+  for (const [d, h, n] of ins.chat_grid ?? []) {
+    const c = cells.get(key(d, slotOf(h)))
+    if (c) c.chats += num(n)
+  }
   for (const [d] of WEEKDAYS) {
     const days = num(ins.weekday_counts[String(d)]) || 1
+    const chatDays = num(ins.chat_weekday_counts?.[String(d)])
     for (const s of SLOTS) {
       const c = cells.get(key(d, s.key))!
       c.bookedShare = c.leads >= 10 ? share(c.booked, c.leads) : null
       c.leadsPerDay = Math.round((c.leads / days) * 10) / 10
       c.callsPerDay = Math.round((c.calls / days) * 10) / 10
+      c.chatsPerDay = chatDays ? Math.round((c.chats / chatDays) * 10) / 10 : null
     }
   }
   const at = (d: number, s: string) => cells.get(key(d, s))!

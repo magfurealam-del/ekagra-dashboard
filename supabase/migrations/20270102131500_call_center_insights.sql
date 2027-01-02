@@ -10,8 +10,11 @@
 --     outgoing call, and whether a CRM booking followed for that number.
 --   * booking_grid: CRM leads, last 90 days, by weekday and hour they were created: booked, and
 --     visited (visit verified against MIS).
---   * volume_grid: leads created and calls logged, last 90 days, by weekday and hour, with the
---     number of each weekday in the window so the tab can show averages.
+--   * call_grid: calls logged, last 90 days, by weekday and hour, with the number of each weekday
+--     in the window so the tab can show averages.
+--   * chat_grid: Messenger chats with a patient message, counted once per chat per day and hour,
+--     from Dec 26 2026 (or the last 60 days), with their own weekday counts. Agents usually create
+--     the CRM lead during the call, so chats, not leads, show when demand arrives.
 --   * agents: call center bookings by who created them, last 60 days: booked, due, visited,
 --     MIS revenue on the matched visit.
 --   * callback_hours: follow-up call attempts, last 60 days, by hour: reached and booked.
@@ -132,6 +135,18 @@ BEGIN
     WHERE a.created_at >= v_60 AND a.created_at < v_end AND a.source_system IN ('app', 'outgoing_call_queue')
     GROUP BY 1
   ),
+  chats AS (
+    SELECT extract(isodow FROM sent_at AT TIME ZONE 'Asia/Dhaka')::int AS d,
+      extract(hour FROM sent_at AT TIME ZONE 'Asia/Dhaka')::int AS h,
+      count(DISTINCT zernio_conversation_id::text || (sent_at AT TIME ZONE 'Asia/Dhaka')::date::text) AS n
+    FROM zernio_messages
+    WHERE platform = 'facebook' AND direction = 'incoming' AND sent_at >= greatest(v_60, timestamptz '2026-12-26 00:00+06') AND sent_at < v_end
+    GROUP BY 1, 2
+  ),
+  chat_days AS (
+    SELECT extract(isodow FROM d)::int AS d, count(*) AS n
+    FROM generate_series(greatest(v_today - 60, date '2026-12-26'), v_today - 1, interval '1 day') d GROUP BY 1
+  ),
   cbh AS (
     SELECT extract(hour FROM called_at AT TIME ZONE 'Asia/Dhaka')::int AS h, count(*) AS n,
       count(*) FILTER (WHERE outcome_code IN ('reached', 'booked_appointment', 'already_visited', 'not_interested')) AS reached,
@@ -153,6 +168,8 @@ BEGIN
     'booking_grid', coalesce((SELECT jsonb_agg(jsonb_build_array(d, h, n, booked, visited) ORDER BY d, h) FROM bgrid), '[]'::jsonb),
     'call_grid', coalesce((SELECT jsonb_agg(jsonb_build_array(d, h, n) ORDER BY d, h) FROM cgrid), '[]'::jsonb),
     'weekday_counts', coalesce((SELECT jsonb_object_agg(d::text, n) FROM wdays), '{}'::jsonb),
+    'chat_grid', coalesce((SELECT jsonb_agg(jsonb_build_array(d, h, n) ORDER BY d, h) FROM chats), '[]'::jsonb),
+    'chat_weekday_counts', coalesce((SELECT jsonb_object_agg(d::text, n) FROM chat_days), '{}'::jsonb),
     'agents', coalesce((SELECT jsonb_agg(jsonb_build_object('agent', agent, 'booked', booked, 'due', due, 'visited', visited, 'revenue', round(revenue)) ORDER BY booked DESC) FROM ag), '[]'::jsonb),
     'callback_hours', coalesce((SELECT jsonb_agg(jsonb_build_object('h', h, 'n', n, 'reached', reached, 'booked', booked) ORDER BY h) FROM cbh), '[]'::jsonb)
   ) INTO v_payload;

@@ -107,6 +107,8 @@ test('insights grids group hours into slots and weekdays', async () => {
     number_to_call: [{ k: 'under_15m', n: 10, booked: 3 }, { k: 'not_called', n: 5, booked: 0 }],
     booking_grid: [[1, 10, 8, 6, 1], [1, 11, 4, 2, 0], [1, 19, 20, 10, 2], [4, 19, 5, 1, 0]],
     call_grid: [[1, 10, 13], [1, 19, 26]],
+    chat_grid: [[1, 10, 6], [1, 22, 4]],
+    chat_weekday_counts: { 1: 2 },
     weekday_counts: { 1: 13, 2: 13, 3: 13, 4: 13, 5: 13, 6: 12, 7: 13 },
     agents: [],
     callback_hours: [{ h: 18, n: 20, reached: 8, booked: 2 }, { h: 9, n: 4, reached: 1, booked: 0 }],
@@ -116,6 +118,8 @@ test('insights grids group hours into slots and weekdays', async () => {
   const g = slotGrid(got)
   assert.deepEqual([g.at(1, 'morning').leads, g.at(1, 'morning').booked, g.at(1, 'morning').bookedShare], [12, 8, 67])
   assert.equal(g.at(1, 'morning').callsPerDay, 1)
+  assert.equal(g.at(1, 'morning').chatsPerDay, 3)
+  assert.equal(g.at(2, 'morning').chatsPerDay, null)
   assert.equal(g.at(4, 'evening').bookedShare, null)
   assert.deepEqual(g.byWeekday[0], { d: 1, label: 'Mon', leads: 32, booked: 18, bookedShare: 56 })
   const r = replyBySlot(got)
