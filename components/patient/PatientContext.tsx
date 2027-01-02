@@ -5,6 +5,7 @@ import { PhoneIncoming, PhoneOutgoing, Phone } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { withTimeout } from '@/lib/withTimeout'
 import CareTypeCard from './CareTypeCard'
+import { buildKeyFacts, isHiddenTimelineItem, isReminderCall, type KeyFactHints, type KeyFacts } from './keyFacts'
 import { buildJourney, parseVisits, visitToTimelineItem, warmthBandOf, type JourneyStep, type PatientVisit, type Warmth } from './patientVisits'
 import type {
   PatientContextAd,
@@ -31,6 +32,7 @@ import {
   dayParts,
   groupByMonth,
   humanize,
+  relativeTime,
   safeHttpUrl,
   sortNewestFirst,
   type TimelineFilter,
@@ -44,6 +46,8 @@ type Props = {
   variant: Variant
   /** Warmth score and its reasons from the list the agent is working, if any. */
   warmth?: Warmth | null
+  /** What the list already knows: the booked problem, doctor and why they are on the list. */
+  hints?: KeyFactHints | null
 }
 
 type LoadResult = { key: string; data: PatientContextPayload | null; error: string | null }
@@ -87,7 +91,7 @@ function textList(value: unknown): string[] {
   return value.map((v) => text(v)).filter((v): v is string => !!v)
 }
 
-export default function PatientContext({ patientId, phone, variant, warmth = null }: Props) {
+export default function PatientContext({ patientId, phone, variant, warmth = null, hints = null }: Props) {
   const pid = normalizePatientId(patientId)
   const ph = phone && phone.trim() ? phone.trim() : null
   const enabled = pid !== null || ph !== null
@@ -181,21 +185,103 @@ export default function PatientContext({ patientId, phone, variant, warmth = nul
 
   return (
     <div className={textSize}>
-      <div className={`flex flex-wrap items-start gap-3 ${variant === 'page' ? 'mb-4' : 'mb-3'}`}>
-        <div className="min-w-0 flex-1"><CareTypeCard patientId={pid} variant={variant} /></div>
-        {warmth && <WarmthBox warmth={warmth} />}
-      </div>
+      <KeyFactsCard
+        facts={buildKeyFacts({ timeline: current.data.timeline ?? [], visits, summary: current.data.summary ?? null, hints })}
+        warmth={warmth}
+        variant={variant}
+      />
+      <div className={variant === 'page' ? 'mb-4' : 'mb-3'}><CareTypeCard patientId={pid} variant={variant} /></div>
+      {visits.length > 0 && (
+        <JourneyCard visits={visits} firstContactAt={current.data.summary?.first_contact_at ?? null} variant={variant} />
+      )}
       {savedAt && (
         <p className="mb-2 text-[11px] text-slate-400">
           History as of {formatDhakaDateTime(savedAt)} (morning update). Calls logged today show from tomorrow.
         </p>
       )}
-      <JourneyCard visits={visits} firstContactAt={current.data.summary?.first_contact_at ?? null} variant={variant} />
       {/* Keyed per patient so filters / expanded state reset when the selection changes. */}
       <ContextBody key={`${pid ?? ''}|${ph ?? ''}`} data={current.data} visits={visits} variant={variant} />
     </div>
   )
 }
+
+const APPT_TONE: Record<string, string> = {
+  no_show: 'bg-red-100 text-red-800',
+  cancelled: 'bg-red-100 text-red-800',
+  completed: 'bg-green-100 text-green-800',
+  visited: 'bg-green-100 text-green-800',
+  rescheduled: 'bg-amber-100 text-amber-800',
+}
+
+function apptTone(status: string | null): string {
+  const key = (status ?? '').toLowerCase().replace(/[\s-]+/g, '_')
+  return APPT_TONE[key] ?? 'bg-sky-100 text-sky-800'
+}
+
+/** The first thing an agent reads: problem, doctor, appointment, why calling, last contact, warmth. */
+function KeyFactsCard({ facts, warmth, variant }: { facts: KeyFacts; warmth: Warmth | null; variant: Variant }) {
+  const [now] = useState(() => Date.now())
+  const band = warmth ? warmthBandOf(warmth.score) : null
+  const last = facts.lastContact
+  const lastAgo = last ? relativeTime(last.at, now) : ''
+  return (
+    <section
+      aria-label="Key facts"
+      className={`rounded-lg border-2 border-slate-300 bg-white ${variant === 'page' ? 'mb-4 p-4' : 'mb-3 p-3'}`}
+    >
+      <div className="flex items-start gap-3">
+        <dl className="grid min-w-0 flex-1 grid-cols-[84px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
+          <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Problem</dt>
+          <dd className="text-base font-bold leading-snug text-slate-900">{facts.problem ?? <span className="text-sm font-normal text-slate-400">Not recorded</span>}</dd>
+          <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Doctor</dt>
+          <dd className="text-base font-bold leading-snug text-slate-900">{facts.doctor ?? <span className="text-sm font-normal text-slate-400">Not recorded</span>}</dd>
+          <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Appointment</dt>
+          <dd className="text-sm text-slate-800">
+            {facts.appointment ? (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span className="font-semibold">{formatDhakaDate(facts.appointment.date)}{facts.appointment.time ? `, ${facts.appointment.time}` : ''}</span>
+                {facts.appointment.status && (
+                  <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${apptTone(facts.appointment.status)}`}>{humanize(facts.appointment.status)}</span>
+                )}
+                {facts.appointment.doctor && facts.appointment.doctor !== facts.doctor && (
+                  <span className="text-slate-500">with {facts.appointment.doctor}</span>
+                )}
+              </span>
+            ) : <span className="text-slate-400">None booked</span>}
+          </dd>
+          {facts.reason && (
+            <>
+              <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Why calling</dt>
+              <dd className="text-sm text-slate-800">{facts.reason}</dd>
+            </>
+          )}
+          <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Last contact</dt>
+          <dd className="text-sm text-slate-800">
+            {last ? (
+              <>
+                <span className="font-semibold">{formatDhakaDate(last.at)}</span>
+                {lastAgo && <span className="text-slate-500"> ({lastAgo})</span>}
+                {' · '}{humanize(last.what)}{last.agent ? ` · by ${last.agent}` : ''}
+              </>
+            ) : <span className="text-slate-400">No calls or messages yet</span>}
+          </dd>
+        </dl>
+        {warmth && band && (
+          <div className={`shrink-0 rounded-md border px-2.5 py-1.5 text-center ${WARMTH_TONE[band]}`} title={warmth.reasons.join(' · ')}>
+            <div className="text-2xl font-bold leading-none tabular-nums">{Math.round(warmth.score)}</div>
+            <div className="mt-0.5 text-[10px] font-semibold uppercase">{band}</div>
+          </div>
+        )}
+      </div>
+      {warmth && warmth.reasons.length > 0 && (
+        <p className="mt-2 border-t border-slate-100 pt-1.5 text-[11px] text-slate-500">
+          <span className="font-medium text-slate-600">Warmth:</span> {warmth.reasons.slice(0, 5).join(' · ')}
+        </p>
+      )}
+    </section>
+  )
+}
+
 
 function ContextSkeleton({ variant }: { variant: Variant }) {
   const bar = 'h-3 rounded bg-slate-200 motion-safe:animate-pulse'
@@ -220,18 +306,22 @@ function ContextBody({ data, visits, variant }: { data: PatientContextPayload; v
   const summary = data.summary ?? null
   const ads = useMemo(() => dedupeAds(data.ads), [data.ads])
   const conversations = data.conversations ?? []
+  // Reminder and confirmation calls and system checks stay out; bookings,
+  // visits, messages, calls and comments stay in.
+  const raw = useMemo(() => (data.timeline ?? []).filter((t) => t && typeof t === 'object'), [data.timeline])
+  const remindersHidden = useMemo(() => raw.filter(isReminderCall).length, [raw])
   const timeline = useMemo(
     () => sortNewestFirst([
-      ...(data.timeline ?? []).filter((t) => t && typeof t === 'object'),
+      ...raw.filter((t) => !isHiddenTimelineItem(t)),
       ...visits.map((v) => visitToTimelineItem(v) as TimelineItem),
     ]),
-    [data.timeline, visits],
+    [raw, visits],
   )
 
   const brief = <BriefCard summary={summary} now={now} variant={variant} />
   const adCard = <AdsCard ads={ads} variant={variant} />
   const convCard = <ConversationsCard conversations={conversations} variant={variant} />
-  const history = <TimelineCard timeline={timeline} now={now} variant={variant} />
+  const history = <TimelineCard timeline={timeline} now={now} variant={variant} remindersHidden={remindersHidden} />
 
   if (variant === 'page') {
     return (
@@ -260,25 +350,6 @@ const WARMTH_TONE = {
   warm: 'border-amber-200 bg-amber-50 text-amber-900',
   cool: 'border-slate-200 bg-slate-50 text-slate-700',
 } as const
-
-function WarmthBox({ warmth }: { warmth: Warmth }) {
-  const band = warmthBandOf(warmth.score)
-  return (
-    <div className={`shrink-0 rounded-md border px-3 py-2 ${WARMTH_TONE[band]}`}>
-      <div className="flex items-baseline gap-1.5">
-        <span className="text-2xl font-bold tabular-nums">{Math.round(warmth.score)}</span>
-        <span className="text-[11px] font-semibold uppercase">{band} · warmth</span>
-      </div>
-      {warmth.reasons.length > 0 && (
-        <ul className="mt-1 flex max-w-[260px] flex-wrap gap-1" aria-label="Why this warmth">
-          {warmth.reasons.slice(0, 5).map((r) => (
-            <li key={r} className="rounded bg-white/70 px-1.5 py-0.5 text-[10px] text-slate-700">{r}</li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
 
 const STEP_TONE: Record<JourneyStep['tone'], string> = {
   contact: 'bg-blue-100 text-blue-800',
@@ -514,7 +585,7 @@ function ConversationsCard({ conversations, variant }: { conversations: PatientC
 
 // ─── d. Full history timeline ───────────────────────────────────────────────
 
-function TimelineCard({ timeline, now, variant }: { timeline: TimelineItem[]; now: number; variant: Variant }) {
+function TimelineCard({ timeline, now, variant, remindersHidden = 0 }: { timeline: TimelineItem[]; now: number; variant: Variant; remindersHidden?: number }) {
   const [filter, setFilter] = useState<TimelineFilter>('all')
   const [limit, setLimit] = useState(PAGE_SIZE)
   const counts = useMemo(() => countByFilter(timeline), [timeline])
@@ -524,7 +595,7 @@ function TimelineCard({ timeline, now, variant }: { timeline: TimelineItem[]; no
 
   const chips = (
     <div className="flex flex-wrap gap-1" role="group" aria-label="Filter history">
-      {TIMELINE_FILTERS.map((f) => (
+      {TIMELINE_FILTERS.filter((f) => f.key === 'all' || counts[f.key] > 0).map((f) => (
         <button
           key={f.key}
           type="button"
@@ -539,6 +610,10 @@ function TimelineCard({ timeline, now, variant }: { timeline: TimelineItem[]; no
       ))}
     </div>
   )
+
+  const hiddenNote = remindersHidden > 0 ? (
+    <p className="mb-1.5 text-[10px] text-slate-400">{remindersHidden} reminder call{remindersHidden === 1 ? '' : 's'} before appointments not shown.</p>
+  ) : null
 
   const list = shown.length === 0 ? (
     <p className="text-xs text-slate-400 py-2">
@@ -588,6 +663,7 @@ function TimelineCard({ timeline, now, variant }: { timeline: TimelineItem[]; no
           <h4 className="text-xs font-semibold text-slate-600">Full history</h4>
           {chips}
         </div>
+        {hiddenNote}
         <div className="max-h-[75vh] overflow-y-auto pr-1">{list}</div>
       </section>
     )
@@ -598,6 +674,7 @@ function TimelineCard({ timeline, now, variant }: { timeline: TimelineItem[]; no
         <h4 className="text-xs font-semibold text-slate-600">Full history</h4>
         {chips}
       </div>
+      {hiddenNote}
       {list}
     </section>
   )
@@ -743,6 +820,24 @@ function NoteEntry({ item, meta }: { item: TimelineItem; meta: TimelineMeta }) {
   const callback = formatDhakaDateTime(text(meta.callback_at))
   const doctor = text(meta.doctor)
   const eventType = text(meta.event_type)
+  if (item.source === 'crm_appointments') {
+    const status = text(meta.status)
+    return (
+      <div className="rounded-md border-2 border-sky-200 bg-sky-50 p-2.5 text-slate-700">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-semibold text-sky-900">Appointment booked</span>
+          {status && <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${apptTone(status)}`}>{humanize(status)}</span>}
+          <AgentTag name={text(item.author)} />
+          <span className="ml-auto text-[10px] text-slate-400">{formatDhakaTime(item.at)}</span>
+        </div>
+        <div className="mt-1 text-sm font-semibold text-slate-900">
+          {apptDate || 'Date not set'}{text(meta.appointment_time) ? `, ${text(meta.appointment_time)}` : ''}
+          {doctor && <span className="font-normal text-slate-700"> with <span className="font-semibold text-slate-900">{doctor}</span></span>}
+        </div>
+        {text(item.body) && <div className="mt-1"><Body value={item.body} /></div>}
+      </div>
+    )
+  }
   return (
     <div className={`border rounded-md p-2.5 text-slate-700 ${tone.box}`}>
       <div className="flex flex-wrap items-center gap-1.5">

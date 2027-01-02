@@ -219,6 +219,7 @@ export default function CheckinsPage() {
                   patientId={selected.item.patient_id}
                   phone={selected.item.phone}
                   variant="panel"
+                  hints={{ problem: selected.item.topic, doctor: null, reason: selected.item.reason }}
                   warmth={typeof selected.item.warmth_score === 'number'
                     ? { score: selected.item.warmth_score, reasons: selected.item.warmth_reasons ?? [] }
                     : null}

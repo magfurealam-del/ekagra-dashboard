@@ -193,7 +193,7 @@ export default function PatientDetailPanel({ row }: { row: any | null }) {
           </div>
         )}
         <div className="mt-1 text-xs text-slate-500">
-          {[row.phone, row.final_location || patient?.area, CATEGORY_LABEL[row.category] ?? row.category].filter(Boolean).join(' · ')}
+          {[row.phone, row.final_location || patient?.area].filter(Boolean).join(' · ')}
         </div>
       </div>
 
@@ -203,6 +203,11 @@ export default function PatientDetailPanel({ row }: { row: any | null }) {
         patientId={row.patient_id ?? null}
         phone={row.phone ?? null}
         variant="panel"
+        hints={{
+          problem: row.booking_main_problem || lead?.main_problem || null,
+          doctor: row.doctor_service || lead?.preferred_doctor || null,
+          reason: CATEGORY_LABEL[row.category] ?? row.reason ?? null,
+        }}
         warmth={row.score_priority && Number.isFinite(Number(row.score_priority.callback_score))
           ? { score: Number(row.score_priority.callback_score), reasons: reasonList(row.score_priority.score_reasons) }
           : null}
