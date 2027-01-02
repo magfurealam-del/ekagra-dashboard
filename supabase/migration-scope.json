@@ -512,6 +512,10 @@
     {
       "file": "20270101194000_meta_lead_source_tag.sql",
       "sha256": "a390ba555ee63c6052ac17597e5a5807db5fce5d5752bf3cb471f90fbd7246cc"
+    },
+    {
+      "file": "20270102051000_meta_send_every_3_hours.sql",
+      "sha256": "7ebcde11ba09f15ae9aaaf820e246f6ca9393cc7a2069c0c58182c2c7098ebe3"
     }
   ]
 }
