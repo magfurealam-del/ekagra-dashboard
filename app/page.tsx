@@ -40,6 +40,7 @@ const blankForm = {
 
   intake_outcome: 'no_appointment_yet',
   no_appointment_reasons: [],
+  preferred_doctor: '',
   doctor: '',
   service_type: '',
   branch: 'Dhanmondi',
@@ -121,6 +122,15 @@ export default function LeadIntakePage() {
 
   const {options:doctorOpts,error:doctorListError} = useBookingDoctors()
   const serviceTypeOpts = useDropdownOptions('service_type')
+  // Doctors first, then services, for callers who ask about one without booking.
+  const wantedOptions = useMemo(() => {
+    const seen = new Set<string>()
+    return [...doctorOpts, ...serviceTypeOpts.options].filter((o) => {
+      if (!o.value || seen.has(o.value)) return false
+      seen.add(o.value)
+      return true
+    })
+  }, [doctorOpts, serviceTypeOpts.options])
   const branchOpts = useDropdownOptions('branch')
   const screeningPackagePriceOpts = useDropdownOptions('screening_package_price')
   const screeningPackageTypeOpts = useDropdownOptions('screening_package_type')
@@ -414,6 +424,7 @@ export default function LeadIntakePage() {
             intake_outcome: effectiveOutcome,
             no_appointment_reasons: effectiveOutcome === 'no_appointment_yet' ? form.no_appointment_reasons : [],
             doctor: form.doctor,
+            preferred_doctor: effectiveOutcome !== 'appointment_booked' ? form.preferred_doctor || null : null,
             service_type: form.service_type,
             branch: form.branch,
             appointment_date: form.appointment_date || null,
@@ -840,6 +851,20 @@ export default function LeadIntakePage() {
                   })}
                 </div>
               </Field>
+            </div>
+          )}
+
+          {!requiresAppointmentFields && !isSuppressed && (
+            <div className="border-t border-slate-100 pt-3">
+              <Field label="Doctor or service wanted (optional)">
+                <SearchableSelect
+                  options={wantedOptions}
+                  value={form.preferred_doctor}
+                  onChange={(v) => set('preferred_doctor', v)}
+                  placeholder="Pick the doctor or service they asked about"
+                />
+              </Field>
+              <p className="mt-1 text-xs text-slate-500">Shows on the call screens, so the next agent knows what they wanted.</p>
             </div>
           )}
 

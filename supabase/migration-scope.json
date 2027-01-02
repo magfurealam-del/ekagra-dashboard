@@ -620,6 +620,10 @@
     {
       "file": "20270102055153_meta_exec_summary.sql",
       "sha256": "62adad8d73f946e171041a2d37559b3da0ac7aa6dbdd1e82081347e24f413dcd"
+    },
+    {
+      "file": "20270102070000_lead_wanted_doctor.sql",
+      "sha256": "2ce43bed69e8f4871eabb1d6dda11816ff00436eda5855c2f3326b5655e90255"
     }
   ]
 }
