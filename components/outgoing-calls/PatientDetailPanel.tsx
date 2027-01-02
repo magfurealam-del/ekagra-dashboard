@@ -207,6 +207,7 @@ export default function PatientDetailPanel({ row }: { row: any | null }) {
           problem: row.booking_main_problem || lead?.main_problem || null,
           doctor: row.doctor_service || lead?.preferred_doctor || null,
           reason: CATEGORY_LABEL[row.category] ?? row.reason ?? null,
+          interest: lead?.lead_bucket && lead.lead_bucket !== 'Other' ? lead.lead_bucket : null,
         }}
         warmth={row.score_priority && Number.isFinite(Number(row.score_priority.callback_score))
           ? { score: Number(row.score_priority.callback_score), reasons: reasonList(row.score_priority.score_reasons) }

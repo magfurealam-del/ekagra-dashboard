@@ -233,8 +233,20 @@ function KeyFactsCard({ facts, warmth, variant }: { facts: KeyFacts; warmth: War
         <dl className="grid min-w-0 flex-1 grid-cols-[84px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
           <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Problem</dt>
           <dd className="text-base font-bold leading-snug text-slate-900">{facts.problem ?? <span className="text-sm font-normal text-slate-400">Not recorded</span>}</dd>
+          {facts.interest && (
+            <>
+              <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Asked about</dt>
+              <dd className="text-base font-bold leading-snug text-slate-900">{facts.interest}</dd>
+            </>
+          )}
           <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Doctor</dt>
-          <dd className="text-base font-bold leading-snug text-slate-900">{facts.doctor ?? <span className="text-sm font-normal text-slate-400">Not recorded</span>}</dd>
+          <dd className="text-base font-bold leading-snug text-slate-900">
+            {facts.doctor ?? (
+              <span className="text-sm font-normal text-slate-400">
+                {facts.appointment ? 'Not recorded' : 'Not picked yet, no appointment booked'}
+              </span>
+            )}
+          </dd>
           <dt className="pt-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Appointment</dt>
           <dd className="text-sm text-slate-800">
             {facts.appointment ? (

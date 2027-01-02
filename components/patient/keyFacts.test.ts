@@ -32,10 +32,12 @@ test('hints win, then the newest lead, booking and visit', () => {
   assert.equal(f.doctor, 'Dr. A')
   assert.deepEqual(f.appointment, { date: '2026-12-10', time: null, status: 'no_show', doctor: 'Dr. A' })
   assert.deepEqual(f.lastContact, { at: '2026-12-20T10:00:00Z', what: 'not_reached', agent: 'Mitu' })
-  const h = buildKeyFacts({ timeline, visits, summary, hints: { problem: 'Leg pain', doctor: 'Dr. Z', reason: 'No-show' } })
+  const h = buildKeyFacts({ timeline, visits, summary, hints: { problem: 'Leg pain', doctor: 'Dr. Z', reason: 'No-show', interest: 'Neuropathy' } })
   assert.equal(h.problem, 'Leg pain')
   assert.equal(h.doctor, 'Dr. Z')
   assert.equal(h.reason, 'No-show')
+  assert.equal(h.interest, 'Neuropathy')
+  assert.equal(f.interest, null)
 })
 
 test('falls back to visit doctor and first topic', () => {

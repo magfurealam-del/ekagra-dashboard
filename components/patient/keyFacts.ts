@@ -40,10 +40,13 @@ export type KeyFactHints = {
   problem?: string | null
   doctor?: string | null
   reason?: string | null
+  /** What they asked about at Lead intake: the lead bucket, like Neuropathy or Wound. */
+  interest?: string | null
 }
 
 export type KeyFacts = {
   problem: string | null
+  interest: string | null
   doctor: string | null
   appointment: { date: string; time: string | null; status: string | null; doctor: string | null } | null
   reason: string | null
@@ -96,5 +99,5 @@ export function buildKeyFacts(input: {
     lastContact = { at: msgAt, what: 'Patient message', agent: null }
   }
 
-  return { problem, doctor, appointment, reason: str(hints?.reason), lastContact }
+  return { problem, interest: str(hints?.interest), doctor, appointment, reason: str(hints?.reason), lastContact }
 }
