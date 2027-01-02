@@ -1,4 +1,4 @@
-export const APPOINTMENT_STATUSES = ['Booked', 'Confirmed visit', 'Completion reported', 'Review required', 'No-show', 'Rescheduled', 'Cancelled', 'Other'] as const
+export const APPOINTMENT_STATUSES = ['Booked', 'Completed', 'Pending MIS', 'No-show', 'Rescheduled', 'Cancelled', 'Other'] as const
 export type AppointmentStatus = typeof APPOINTMENT_STATUSES[number]
 export type ReportStatus = AppointmentStatus | 'Not interested'
 export type DoctorPatientRecord = {

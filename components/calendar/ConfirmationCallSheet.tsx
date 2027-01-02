@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/AuthContext'
 import { withRetry } from '@/lib/withTimeout'
 import {useBookingDoctors} from '@/hooks/useDoctorBooking'
 import {canonicalBookingName} from '@/lib/doctor-schedule'
+import { VISIT_REASON_OPTIONS } from '@/lib/lead-visit-funnel'
 
 const TABS = ['All Patients','Night-Before Calls','Morning-Of Calls','Pending Calls','No-Show Risk','Confirmed'] as const
 type Tab = typeof TABS[number]
@@ -170,6 +171,15 @@ export default function ConfirmationCallSheet({
     })
     if (error) { showToast('Error: ' + error.message); throw error }
     showToast('Status updated.')
+    load()
+  }
+
+  async function updateVisitOutcomeReason(appointmentId: number, reason: string) {
+    const { error } = await supabase.rpc('set_appointment_visit_outcome_reason', {
+      p_appointment_id: appointmentId, p_reason: reason || null,
+    })
+    if (error) { showToast('Error: ' + error.message); throw error }
+    showToast('Reason saved.')
     load()
   }
 
@@ -357,6 +367,7 @@ export default function ConfirmationCallSheet({
                   r={r}
                   statusOpts={apptStatusOpts.options}
                   onUpdateStatus={updateAppointmentStatus}
+                  onUpdateReason={updateVisitOutcomeReason}
                   onUpdatePatientHn={updatePatientHn}
                   onUpdatePatientInfo={updatePatientInfo}
                   onLinkPatient={linkPatient}
@@ -445,7 +456,7 @@ function Attribution({ by, at }: { by: string | null; at: string | null }) {
 }
 
 function AppointmentRow({
-  r, statusOpts, onUpdateStatus, onUpdatePatientHn, onUpdatePatientInfo, onLinkPatient, onReschedule, CallOutcomeRow,
+  r, statusOpts, onUpdateStatus, onUpdateReason, onUpdatePatientHn, onUpdatePatientInfo, onLinkPatient, onReschedule, CallOutcomeRow,
 }: any) {
   // Safety net: strip a lingering "Name · Location · +Phone — reason" prefix
   // if any notes weren't cleaned server-side, so only the actual reason shows.
@@ -460,6 +471,7 @@ function AppointmentRow({
   const [hnInput, setHnInput] = useState(hasRealHn ? r.hn : '')
 
   const [savingStatus, setSavingStatus] = useState(false)
+  const [savingReason, setSavingReason] = useState(false)
   const [savingContact, setSavingContact] = useState(false)
   const [savingHn, setSavingHn] = useState(false)
 
@@ -468,7 +480,7 @@ function AppointmentRow({
   // there's nothing for a human edit to accomplish except create a
   // discrepancy the next sync will immediately overwrite anyway.
   const patientLocked = r.patient_updated_by in SYSTEM_ATTRIBUTION_LABEL
-  const statusLocked = r.status_updated_by in SYSTEM_ATTRIBUTION_LABEL && status === 'Confirmed'
+  const statusLocked = r.mis_visit_proven === true
 
   const statusDirty = !statusLocked && status !== (r.appointment_status || 'Booked')
   const contactDirty = !patientLocked && (name !== (r.patient_name || '') || phone !== (r.phone || ''))
@@ -478,6 +490,12 @@ function AppointmentRow({
     setSavingStatus(true)
     try { await onUpdateStatus(r.appointment_id, status) } catch { setStatus(r.appointment_status || 'Booked') }
     setSavingStatus(false)
+  }
+
+  async function confirmReason(reason: string) {
+    setSavingReason(true)
+    try { await onUpdateReason(r.appointment_id, reason) } catch { /* toast already shown */ }
+    setSavingReason(false)
   }
 
   async function confirmContact() {
@@ -596,9 +614,9 @@ function AppointmentRow({
             value={status}
             disabled={statusLocked}
             onChange={(e) => setStatus(e.target.value)}
-            title={statusLocked ? 'Confirmed by a matched invoice — locked, since the invoice is the source of truth.' : undefined}
+            title={statusLocked ? 'Completed visit verified by MIS — locked.' : undefined}
           >
-            {statusOpts.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {statusOpts.map((o: any) => <option key={o.value} value={o.value}>{o.value === 'Completed' && !statusLocked ? 'Completion reported · awaiting MIS' : o.value === 'Confirmed' ? 'Pre-visit confirmed' : o.label}</option>)}
           </select>
           {statusDirty && (
             <>
@@ -622,6 +640,10 @@ function AppointmentRow({
           )}
         </div>
         <Attribution by={r.status_updated_by} at={r.status_updated_at} />
+        {r.mis_no_show && <div className="mt-1 text-xs font-medium text-rose-800">No-show callback list · MIS covered</div>}
+        {r.appointment_status === 'Completed' && !r.mis_visit_proven && !r.mis_no_show && <div className="mt-1 text-xs font-medium text-amber-800">Pending MIS proof</div>}
+        {r.mis_visit_proven && <div className="mt-1 text-xs font-medium text-emerald-800">Completed · MIS verified</div>}
+        {(r.mis_no_show || ['No-show', 'Rescheduled', 'Cancelled'].includes(r.appointment_status)) && <label className="mt-2 block text-xs text-slate-600">Why?<select aria-label={`Outcome reason for appointment ${r.appointment_id}`} value={r.visit_outcome_reason || ''} disabled={savingReason} onChange={event => confirmReason(event.target.value)} className="mt-1 block w-full rounded border bg-white px-1 py-1 text-xs"><option value="">Reason not recorded</option>{VISIT_REASON_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}
         {r.no_show_risk && (
           <div className="mt-1">
             <span className={`text-xs rounded px-1.5 py-0.5 ${RISK_BADGE[r.no_show_risk]}`}>

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { BUCKET, jsonError, requireActiveAdmin, uploadsEnabled } from '@/lib/server/mis-upload-admin'
+import { ingestionEnabled } from '@/lib/server/mis-gateway-worker'
 
 export const runtime = 'nodejs'
 
@@ -10,10 +11,10 @@ export async function GET(request: Request) {
 
   const { data, error } = await access.admin.rpc('list_mis_uploads', {
     p_actor_id: access.actorId,
-    p_limit: 50,
+    p_limit: 5,
   })
   if (error) return jsonError('Upload history is temporarily unavailable.', 503)
-  return NextResponse.json({ uploads: data ?? [] })
+  return NextResponse.json({ uploads: data ?? [], ingestionEnabled: ingestionEnabled() }, { headers: { 'Cache-Control': 'no-store' } })
 }
 
 export async function POST(request: Request) {

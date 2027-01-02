@@ -17,10 +17,11 @@
     "test:marketing-review": "node scripts/mis-upload/test-review.mjs && node --experimental-strip-types --test lib/marketing-review/validation.test.ts",
     "check:marketing-edge": "tsc --noEmit --target ES2022 --module esnext --moduleResolution bundler --strict --skipLibCheck scripts/mis-upload/edge-test-runtime.d.ts supabase/functions/marketing-spend-sync/index.ts",
     "test:mis-gateway": "node scripts/mis-upload/test-gateway.mjs && node --experimental-strip-types --test lib/mis-upload/worker.test.ts",
+    "test:mis-cloud-worker": "node --experimental-strip-types --test lib/mis-upload/cloud-batch6.test.ts",
     "audit:mis-baseline": "node scripts/mis-upload/compare-baseline.mjs",
     "check:mis-upload-deploy-scope": "node scripts/mis-upload/check-deploy-scope.mjs",
     "preview:ui": "vite --config preview/vite.config.mts",
-    "test:dashboard": "node --experimental-strip-types --test lib/dashboard-presentation.test.ts",
+    "test:dashboard": "node --experimental-strip-types --test lib/dashboard-presentation.test.ts lib/patient-funnel.test.ts",
     "test:dashboard:sql": "node scripts/test-dashboard-reporting.mjs",
     "test:publication-recovery": "node scripts/mis-upload/test-publication-recovery.mjs",
     "test:public-intake-security": "node scripts/mis-upload/test-public-intake-security.mjs"
