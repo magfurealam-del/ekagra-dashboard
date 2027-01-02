@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 
 type Receipt = {
@@ -96,7 +97,7 @@ export default function MysoftAppointmentUpload() {
         } else {
           const { data: approved, error: approvalError } = await supabase.rpc('mysoft_decide_import', { p_import: receipt.id, p_approve: true })
           if (approvalError || approved !== true) throw new Error('Source staged, but reconciliation could not be queued. Check history before retrying.')
-          setMessage(`${details.stagedRows.toLocaleString()} rows staged. Reconciliation queued and will run in short batches; conflicts will be listed for review.`)
+          setMessage(`${details.stagedRows.toLocaleString()} rows staged. Reconciliation and calendar confirmation calls are queued in short batches; conflicts will be listed for review.`)
         }
       } else {
         setMessage(`Existing receipt #${receipt.id}: ${details.status}. No duplicate import was created.`)
@@ -114,7 +115,7 @@ export default function MysoftAppointmentUpload() {
 
   return <section className="rounded-xl border border-sky-200 bg-white p-6 shadow-sm">
     <h2 className="text-lg font-semibold text-slate-900">Mysoft OPD appointments</h2>
-    <p className="mt-1 text-sm text-slate-600">Upload the daily Mysoft appointment export for the upcoming week and any corrected past dates. This source report updates booking and referral evidence. Only a verified MIS invoice can confirm a completed clinical visit.</p>
+    <p className="mt-1 text-sm text-slate-600">Upload the daily Mysoft appointment export for the upcoming week and any corrected past dates. Unambiguous upcoming bookings flow into the CRM calendar confirmation calls. Conflicting matches stay in review. Only a verified MIS invoice can confirm a completed clinical visit.</p>
     <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
       <label className="flex-1 text-sm font-medium text-slate-700" htmlFor="mysoft-appointment-file">Mysoft OPD CSV
         <input id="mysoft-appointment-file" type="file" accept=".csv,text/csv" disabled={busy}
@@ -129,6 +130,7 @@ export default function MysoftAppointmentUpload() {
     {file && <p className="mt-2 text-xs text-slate-600">{file.name} · {(file.size / 1024).toFixed(0)} KiB · 3 MiB limit</p>}
     {message && <p role="status" className="mt-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-900">{message}</p>}
     {error && <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
+    <Link href="/calendar" className="mt-3 inline-block text-sm font-semibold text-sky-800 underline">Open calendar and week ahead confirmation calls</Link>
     {summary && <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-700">
       <p className="font-semibold">Receipt #{summary.id} · {summary.status} · {summary.dateFrom ?? 'Unknown date'} to {summary.dateTo ?? 'Unknown date'}</p>
       <p className="mt-1">{summary.stagedRows.toLocaleString()} / {summary.expectedRows.toLocaleString()} staged · {summary.processedRows.toLocaleString()} processed · {summary.crmLinkedRows.toLocaleString()} linked to CRM bookings · {summary.sourceOnlyAppointments.toLocaleString()} source-only appointments · {summary.supersededRows.toLocaleString()} superseded by newer uploads · {summary.reviewRows.toLocaleString()} rows for review</p>

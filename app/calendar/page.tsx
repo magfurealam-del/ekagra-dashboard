@@ -14,7 +14,7 @@ import {useBookingDoctors} from '@/hooks/useDoctorBooking'
 import {canonicalBookingName} from '@/lib/doctor-schedule'
 
 const calendarCache: { key: string; data: any[]; fetchedAt: number } = { key: '', data: [], fetchedAt: 0 }
-const CALENDAR_TTL_MS = 30 * 60 * 1000
+const CALENDAR_TTL_MS = 60 * 1000
 
 // Build date-only query bounds from local calendar parts. Using toISOString()
 // here shifts Dhaka midnight into the previous UTC day and drops month-end
@@ -29,6 +29,8 @@ export default function CalendarPage() {
   const [year, setYear] = useState(Number(today.slice(0, 4)))
   const [month, setMonth] = useState(Number(today.slice(5, 7)) - 1)
   const [selectedDate, setSelectedDate] = useState<string | null>(today)
+  const [weekAhead, setWeekAhead] = useState(false)
+  const weekEnd = useMemo(() => new Date(Date.parse(today + 'T00:00:00Z') + 6 * 86400000).toISOString().slice(0, 10), [today])
 
   // Raw appointment rows for the visible month — filtering by doctor happens
   // entirely client-side (useMemo below) so switching doctors is instant and
@@ -84,6 +86,25 @@ export default function CalendarPage() {
     return () => { cancelled = true }
   }, [start, end])
 
+  // Approved Mysoft uploads are promoted by the one-minute database worker.
+  // Refresh an open calendar after a short interval or when staff return to it.
+  useEffect(() => {
+    let cancelled = false
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      void loadCalendarData(true).then(data => { if (!cancelled && data) setMonthRows(data) })
+    }
+    const timer = window.setInterval(refresh, 60_000)
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [start, end])
+
   // All doctors seen this month — always derived from the unfiltered set so
   // the dropdown doesn't shrink to just the currently-selected doctor.
   const allDoctors = useMemo(() => {
@@ -102,7 +123,7 @@ export default function CalendarPage() {
     let m = month + delta, y = year
     if (m < 0)  { m = 11; y -= 1 }
     if (m > 11) { m = 0;  y += 1 }
-    setMonth(m); setYear(y); setSelectedDate(null)
+    setMonth(m); setYear(y); setSelectedDate(null); setWeekAhead(false)
   }
 
   // Per-day appointment-type breakdown, keyed by date — reacts to doctorFilter
@@ -161,7 +182,7 @@ export default function CalendarPage() {
     return map
   }, [filteredRows, typeCountsByDate])
 
-  const sheetOpen = !!selectedDate
+  const sheetOpen = !!selectedDate || weekAhead
 
   return (
     <div className="space-y-4 pb-20">
@@ -172,6 +193,10 @@ export default function CalendarPage() {
           <p className="text-sm text-slate-500">Appointment control center</p>
         </div>
         <div className="flex items-center gap-2">
+          <button type="button" onClick={() => { setWeekAhead(true); setSelectedDate(null) }}
+            className="rounded-md border border-teal-700 px-3 py-1.5 text-sm font-semibold text-teal-800 hover:bg-teal-50">
+            Week ahead confirmation calls
+          </button>
           {allDoctors.length > 0 && (
             <select
               aria-label="Calendar doctor or service"
@@ -200,7 +225,7 @@ export default function CalendarPage() {
             month={month}
             dayData={dayData}
             selectedDate={selectedDate}
-            onDayClick={setSelectedDate}
+            onDayClick={day => { setWeekAhead(false); setSelectedDate(day) }}
             onPrev={() => changeMonth(-1)}
             onNext={() => changeMonth(1)}
             compact={sheetOpen}
@@ -211,9 +236,10 @@ export default function CalendarPage() {
         {sheetOpen && (
           <div className="min-h-[600px]">
             <ConfirmationCallSheet
-              date={selectedDate!}
+              date={weekAhead ? today : selectedDate!}
+              rangeEnd={weekAhead ? weekEnd : undefined}
               doctorFilter={doctorFilter}
-              onClose={() => setSelectedDate(null)}
+              onClose={() => { setWeekAhead(false); setSelectedDate(null) }}
             />
           </div>
         )}
