@@ -620,6 +620,10 @@
     {
       "file": "20270102055153_meta_exec_summary.sql",
       "sha256": "62adad8d73f946e171041a2d37559b3da0ac7aa6dbdd1e82081347e24f413dcd"
+    },
+    {
+      "file": "20270102071500_keep_original_lead_source.sql",
+      "sha256": "2ef201bbdd98425dd7cc916a82d4cfd69c8072e08f8332e17bed01a257a7cc47"
     }
   ]
 }
