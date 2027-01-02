@@ -82,6 +82,7 @@ const groups: {
       {
         href: '/admin/appointment-review',
         label: 'Appointment review',
+        short: 'Appt review',
         icon: CalendarClock,
       },
       {
@@ -91,7 +92,7 @@ const groups: {
         icon: ShieldCheck,
       },
       { href: '/admin/data-review', label: 'Data review', icon: ShieldCheck },
-      { href: '/admin/meta-conversions', label: 'Meta conversions', icon: Send },
+      { href: '/admin/meta-conversions', label: 'Meta conversions', short: 'Meta', icon: Send },
       { href: '/settings', label: 'Settings', icon: Settings },
     ],
   },
